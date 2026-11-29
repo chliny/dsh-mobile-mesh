@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -39,6 +40,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +76,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.ForgeLocalScope
 import dev.dsh.mobile.mesh.core.wire.dto.ForgeReviewData
 import dev.dsh.mobile.mesh.core.wire.dto.ForgeReviewThread
 import dev.dsh.mobile.mesh.ui.components.AppBottomSheet
+import dev.dsh.mobile.mesh.ui.components.SheetDragDismiss
 import dev.dsh.mobile.mesh.ui.components.AppToastHost
 import dev.dsh.mobile.mesh.ui.components.FeatherIcons
 import dev.dsh.mobile.mesh.ui.components.KodeViewCode
@@ -435,21 +440,33 @@ internal fun ForgeDiffScreen(
                 commits = commits,
             )
         }
+        // The excerpt's own scroll state: a downward drag over it must scroll to its top first, and
+        // only a gesture that begins inside the excerpt at the top may pull the card down. The
+        // bounds gate keeps downward drags in the input field (text selection) out of the sheet.
+        val excerptScroll = remember(target) { ScrollState(0) }
+        var excerptBounds by remember { mutableStateOf(Rect.Zero) }
         AppBottomSheet(
             title = stringResource(R.string.forge_comment_title, forgeReviewRange(target)),
             onDismiss = { commentTarget = null },
+            dragDismiss = SheetDragDismiss.FromTop(
+                atTop = { !excerptScroll.canScrollBackward },
+                startsIn = { excerptBounds.contains(it) },
+            ),
         ) {
             Text(target.path, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 150.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 150.dp)
+                    .onGloballyPositioned { excerptBounds = it.boundsInWindow() },
             ) {
                 Text(
                     target.hunk,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(8.dp),
+                    modifier = Modifier.verticalScroll(excerptScroll).padding(8.dp),
                 )
             }
             OutlinedTextField(

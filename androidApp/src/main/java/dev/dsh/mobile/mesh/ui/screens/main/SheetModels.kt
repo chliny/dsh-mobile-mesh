@@ -71,7 +71,7 @@ internal fun ModelsSheet(
     AppBottomSheet(
         title = stringResource(R.string.models_title),
         onDismiss = onDismiss,
-        dragDismiss = SheetDragDismiss.FromTop { !listScroll.canScrollBackward },
+        dragDismiss = SheetDragDismiss.FromTop(atTop = { !listScroll.canScrollBackward }),
     ) {
         if (models == null) {
             Text(stringResource(R.string.common_loading), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -45,11 +45,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -77,7 +80,15 @@ sealed interface SheetDragDismiss {
      * once, when a gesture starts, so a fling that reaches the top mid-flight cannot turn into a
      * dismissal.
      */
-    data class FromTop(val atTop: () -> Boolean) : SheetDragDismiss
+    data class FromTop(
+        val atTop: () -> Boolean,
+        /**
+         * Optional window-coordinate gate for where a gesture may begin. The comment card passes
+         * its excerpt's bounds here so a downward drag inside the input field (text selection)
+         * never reaches the sheet.
+         */
+        val startsIn: ((Offset) -> Boolean)? = null,
+    ) : SheetDragDismiss
 }
 
 /**
@@ -105,7 +116,12 @@ fun AppBottomSheet(
         SheetDragDismiss.Draggable ->
             DraggableBottomSheet(title, onDismiss, modifier, subtitle, trailing, content)
         is SheetDragDismiss.FromTop ->
-            GuardedDragBottomSheet(title, onDismiss, modifier, subtitle, trailing, atTop = dragDismiss.atTop, content = content)
+            GuardedDragBottomSheet(
+                title, onDismiss, modifier, subtitle, trailing,
+                atTop = dragDismiss.atTop,
+                startsIn = dragDismiss.startsIn,
+                content = content,
+            )
     }
 }
 
@@ -150,6 +166,7 @@ private fun GuardedDragBottomSheet(
     subtitle: String? = null,
     trailing: (@Composable () -> Unit)? = null,
     atTop: () -> Boolean,
+    startsIn: ((Offset) -> Boolean)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -157,6 +174,8 @@ private fun GuardedDragBottomSheet(
     // The gesture handler is keyed on Unit so a recomposition (the drag offset changes every frame)
     // does not cancel the drag; lambdas are read through updated-state instead.
     val currentAtTop = rememberUpdatedState(atTop)
+    val currentStartsIn = rememberUpdatedState(startsIn)
+    var surfaceCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var visible by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
@@ -204,6 +223,7 @@ private fun GuardedDragBottomSheet(
                     modifier = modifier
                         .fillMaxWidth()
                         .heightIn(max = maxSheetHeight)
+                        .onGloballyPositioned { surfaceCoordinates = it }
                         .navigationBarsPadding()
                         .offset { IntOffset(0, dragOffset.roundToInt()) }
                         .pointerInput(Unit) {
@@ -212,6 +232,11 @@ private fun GuardedDragBottomSheet(
                                 // The predicate is sampled once per gesture: a list that is scrolled
                                 // mid-flight must not hand over to a dismissal later.
                                 if (!currentAtTop.value()) return@awaitEachGesture
+                                val startsInRegion = currentStartsIn.value
+                                if (startsInRegion != null) {
+                                    val origin = surfaceCoordinates?.localToWindow(down.position)
+                                    if (origin == null || !startsInRegion(origin)) return@awaitEachGesture
+                                }
                                 val tracker = VelocityTracker()
                                 tracker.addPosition(down.uptimeMillis, down.position)
                                 var ownsDrag = false
