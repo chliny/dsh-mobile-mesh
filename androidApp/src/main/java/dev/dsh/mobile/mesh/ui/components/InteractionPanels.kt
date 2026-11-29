@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WarningAmber
@@ -24,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.dsh.mobile.mesh.R
@@ -78,14 +80,21 @@ fun ApprovalPanel(
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    stringResource(R.string.approval_reason, reason ?: toolName),
+                // The reason names the command, path or host the model wants to reach, which is
+                // exactly what a reader needs to copy out before deciding. The scrollable container
+                // stays outside the selection scope, the same arrangement the transcript uses.
+                SelectionContainer(
                     modifier = Modifier
                         .heightIn(max = 120.dp)
-                        .verticalScroll(rememberScrollState()),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                        .verticalScroll(rememberScrollState())
+                        .testTag("approval_reason"),
+                ) {
+                    Text(
+                        stringResource(R.string.approval_reason, reason ?: toolName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onAllow) {
                         Text(stringResource(R.string.approval_allow_once))
@@ -151,7 +160,12 @@ internal fun PlanReviewPanel(
                         .heightIn(max = 220.dp)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    MarkdownText(review.plan)
+                    // The plan is model-written Markdown; a reader approving it has to be able to
+                    // lift out a step, a path or a command. Selection is scoped to the plan itself:
+                    // the action row below stays outside it.
+                    SelectionContainer {
+                        MarkdownText(review.plan)
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = onApprove, enabled = !busy) {

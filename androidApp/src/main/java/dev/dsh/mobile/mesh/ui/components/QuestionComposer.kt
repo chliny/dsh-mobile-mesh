@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -50,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.text.input.ImeAction
@@ -332,18 +334,27 @@ private fun QuestionBody(
         // The title strip is deliberately short, but the entire question remains readable here.
         // The model writes these prompts, so it may use markdown emphasis, code spans, or lists;
         // render the body as markdown rather than flat text.
-        MarkdownText(question.question, modifier = Modifier.fillMaxWidth())
-        question.detail?.takeIf { it.isNotBlank() }?.let { MarkdownText(it) }
+        //
+        // The prompt, its detail and every option are text the reader has to be able to lift out —
+        // a path, a command, a quoted requirement — so they live in one selection container. The
+        // answer field stays outside it: it owns its own editing selection, and nesting the two
+        // would hand the same long press to both.
+        SelectionContainer {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                MarkdownText(question.question, modifier = Modifier.fillMaxWidth().testTag("question_prompt"))
+                question.detail?.takeIf { it.isNotBlank() }?.let { MarkdownText(it) }
 
-        options.forEachIndexed { ordinal, option ->
-            OptionRow(
-                ordinal = ordinal + 1,
-                option = option,
-                selected = option.label in draft.selected,
-                multiSelect = multiSelect,
-                enabled = !busy,
-                onClick = { onChoose(option.label) },
-            )
+                options.forEachIndexed { ordinal, option ->
+                    OptionRow(
+                        ordinal = ordinal + 1,
+                        option = option,
+                        selected = option.label in draft.selected,
+                        multiSelect = multiSelect,
+                        enabled = !busy,
+                        onClick = { onChoose(option.label) },
+                    )
+                }
+            }
         }
 
         CustomAnswerField(
