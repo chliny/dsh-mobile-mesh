@@ -632,8 +632,14 @@ internal fun ChatTranscript(
                 restoreTarget = saved
                 followTail = false
             } else {
+                // The opening page can still be settling its measured heights (a Markdown
+                // document that is not in the render cache starts at a placeholder height), so
+                // the scroll above may land on a region the final layout no longer covers — the
+                // reader sees a blank viewport until they drag. Treat this tail visit like a
+                // restored tail: re-check after the rows settle instead of leaving it there.
                 scrollTranscriptToEnd(listState, itemCount - 1)
                 followTail = true
+                restoringTail = true
             }
             // scrollToItem is suspending; a new follow snapshot can cancel this effect before
             // it completes. Commit the switch only after positioning succeeds so it can retry.
