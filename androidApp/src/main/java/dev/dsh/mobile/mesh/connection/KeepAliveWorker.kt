@@ -1,8 +1,10 @@
 package dev.dsh.mobile.mesh.connection
 
 import android.content.Context
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -46,10 +48,20 @@ class KeepAliveWorker(
         const val WORK_NAME = "dsh-keep-alive"
 
         fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<KeepAliveWorker>(15, TimeUnit.MINUTES).build()
+            // Re-establishing a connection needs a network: without this constraint the worker
+            // woke the process every 15 minutes even in airplane mode, only to return success.
+            // UPDATE re-applies the constraint to existing installs, which KEEP would have left
+            // on the old unconstrained request.
+            val request = PeriodicWorkRequestBuilder<KeepAliveWorker>(15, TimeUnit.MINUTES)
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build(),
+                )
+                .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 request,
             )
         }

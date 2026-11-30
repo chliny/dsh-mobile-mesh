@@ -171,6 +171,10 @@ internal data class ChatNodeContext(
     val onFeedback: (Long, Boolean) -> Unit,
     val onActionFeedback: (String) -> Unit = {},
     val hasMore: Boolean = false,
+    /** Last node seq in the window; the streaming flag of the final assistant row reads it. */
+    val lastNodeSeq: Long? = null,
+    /** Oldest node seq in the window; a prepend changes it and re-keys rows that scan the list. */
+    val oldestEventSeq: Long? = null,
     /**
      * Tool results keyed by call id, or null when the caller did not build the index.
      *
@@ -197,6 +201,49 @@ internal data class ChatNodeContext(
      */
     @Composable
     fun disclosure(key: String): DisclosureBinding = rememberDisclosure(disclosures, key)
+
+    /**
+     * Equality for composition skipping, deliberately not structural equality over [nodes].
+     *
+     * The node list is a fresh instance after every streaming fold, and comparing it element by
+     * element made every visible row fail the skip check on each rebuild — the whole viewport
+     * re-composed at the streaming cadence. Rows are keyed and updated by their own `node`, so the
+     * list itself is excluded; the window boundaries ([lastNodeSeq], [oldestEventSeq]) and the small
+     * tool-result index (which decides a card's result) are compared instead. Callbacks are excluded
+     * for the same reason: the page recreates them every composition, and what they capture is
+     * already represented by [sessionId] and [store].
+     */
+    override fun equals(other: Any?): Boolean = this === other || (
+        other is ChatNodeContext &&
+            sessionId == other.sessionId &&
+            disclosures == other.disclosures &&
+            store === other.store &&
+            running == other.running &&
+            cwd == other.cwd &&
+            home == other.home &&
+            presentation == other.presentation &&
+            hasMore == other.hasMore &&
+            lastNodeSeq == other.lastNodeSeq &&
+            oldestEventSeq == other.oldestEventSeq &&
+            connectionPhase == other.connectionPhase &&
+            toolResultsByCallId == other.toolResultsByCallId
+        )
+
+    override fun hashCode(): Int {
+        var result = sessionId?.hashCode() ?: 0
+        result = 31 * result + disclosures.hashCode()
+        result = 31 * result + (store?.hashCode() ?: 0)
+        result = 31 * result + running.hashCode()
+        result = 31 * result + (cwd?.hashCode() ?: 0)
+        result = 31 * result + (home?.hashCode() ?: 0)
+        result = 31 * result + presentation.hashCode()
+        result = 31 * result + hasMore.hashCode()
+        result = 31 * result + (lastNodeSeq?.hashCode() ?: 0)
+        result = 31 * result + (oldestEventSeq?.hashCode() ?: 0)
+        result = 31 * result + connectionPhase.hashCode()
+        result = 31 * result + (toolResultsByCallId?.hashCode() ?: 0)
+        return result
+    }
 }
 
 /**
@@ -542,7 +589,7 @@ private fun AssistantMessage(node: AssistantMessageNode, context: ChatNodeContex
     val imageCacheScope = remember(context.sessionId, context.cwd) { "${context.sessionId}:${context.cwd}" }
     val uriHandler = LocalUriHandler.current
     val onOpenLink: (String) -> Unit = { target -> openMarkdownLink(context, target, uriHandler::openUri) }
-    val isLast = context.nodes.lastOrNull()?.seq == node.seq
+    val isLast = context.lastNodeSeq == node.seq
     // A message the harness marked as a cancelled turn's prefix arrives before that turn's end,
     // so `running` is still true for a frame. Without this the last thing the user sees after
     // tapping stop is the answer apparently still being written.
@@ -828,7 +875,7 @@ private fun ToolCallRow(node: ToolCallNode, context: ChatNodeContext) {
 @Composable
 private fun TodoWriteRow(node: ToolCallNode, result: ToolResultNode?, context: ChatNodeContext) {
     val summary = remember(node.arguments) { todoCallSummary(node.arguments) }
-    val diff = remember(node, context.nodes, context.hasMore, result?.isError) {
+    val diff = remember(node, context.oldestEventSeq, context.lastNodeSeq, context.hasMore, result?.isError) {
         if (result?.isError == true) null else todoDiff(node, context.nodes, context.hasMore)
     }
     val header = summary?.let {

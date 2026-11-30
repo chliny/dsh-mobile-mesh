@@ -1110,8 +1110,11 @@ class DshApiClient(
      * session/seq, this cannot mistake an expired resource for an absent API. Other failures are
      * inconclusive and must not be interpreted as missing capability.
      */
+/** Compiled once: the probe route is validated on every call. */
+private val ROUTE_SEGMENT = Regex("[A-Za-z][A-Za-z0-9._/-]*")
+
     suspend fun probeGetRoute(route: String): RpcResult<Boolean> {
-        require(route.matches(Regex("[A-Za-z][A-Za-z0-9._/-]*")) && !route.contains(".."))
+        require(ROUTE_SEGMENT.matches(route) && !route.contains(".."))
         return try {
             transport.download("/api/$route") { _, _, _ -> Unit }
             RpcResult.Ok(true)

@@ -625,6 +625,8 @@ internal fun ChatScreen(
             val nodeContext = ChatNodeContext(
                 nodes = conversationNodes,
                 hasMore = visibleConversation?.hasMore == true,
+                lastNodeSeq = conversationNodes.lastOrNull()?.seq,
+                oldestEventSeq = visibleConversation?.oldestEventSeq,
                 sessionId = currentSessionId,
                 disclosures = disclosureScope,
                 store = store,

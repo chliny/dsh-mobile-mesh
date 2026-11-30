@@ -698,13 +698,13 @@ class ZeroTierConnector @Inject constructor(
             // Only retain numeric native return codes, not the arbitrary exception message, which
             // can include a host address or other private transport information.
             val nativeError = failure?.message?.let { message ->
-                Regex("\\((-?\\d+)\\)").find(message)?.groupValues?.get(1)
+                NATIVE_CODE_IN_PARENS.find(message)?.groupValues?.get(1)
             }
             val nativeResult = failure?.message?.let { message ->
-                Regex("libztResult=(-?\\d+)").find(message)?.groupValues?.get(1)
+                LIBZT_RESULT_CODE.find(message)?.groupValues?.get(1)
             }
             val nativeErrno = failure?.message?.let { message ->
-                Regex("errno=(-?\\d+|unavailable)").find(message)?.groupValues?.get(1)
+                ERRNO_OR_UNAVAILABLE.find(message)?.groupValues?.get(1)
             }
             // Report the JNI return before finishing/closing the socket; a slow close must not
             // look like a connect call that never returned.
@@ -1009,6 +1009,12 @@ private object ZeroTierDiagnosticTargets {
 }
 
 /** Diagnostics must never turn a native connection failure into an application failure. */
+/** Compiled once: parse failure text on the dial and read-error paths. */
+private val NATIVE_CODE_IN_PARENS = Regex("\\((-?\\d+)\\)")
+private val LIBZT_RESULT_CODE = Regex("libztResult=(-?\\d+)")
+private val ERRNO_OR_UNAVAILABLE = Regex("errno=(-?\\d+|unavailable)")
+private val ERRNO_CODE = Regex("errno=(-?\\d+)")
+
 private fun recordZeroTierDiagnostic(event: String, detail: String) {
     runCatching { ConnectionTrace.record(event, detail) }
 }
@@ -1236,7 +1242,7 @@ internal class ZeroTierForwardWorker(
 
         fun safeSocketErrorCategory(error: Throwable): String {
             val message = error.message.orEmpty()
-            val nativeErrno = Regex("errno=(-?\\d+)").find(message)?.groupValues?.get(1)?.toIntOrNull()?.let { kotlin.math.abs(it) }
+            val nativeErrno = ERRNO_CODE.find(message)?.groupValues?.get(1)?.toIntOrNull()?.let { kotlin.math.abs(it) }
             return when {
                 message.contains("temporarily unavailable", ignoreCase = true) || nativeErrno == 11 -> "EAGAIN"
                 nativeErrno == 4 -> "EINTR"

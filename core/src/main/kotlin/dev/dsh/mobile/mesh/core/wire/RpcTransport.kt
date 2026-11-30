@@ -258,15 +258,7 @@ class OkHttpRpcTransport(
                 .cookied(cookie)
                 .post(requestBody)
                 .build()
-            val operation = path in setOf(
-                "/api/pluginManager/inspect",
-                "/api/pluginManager/listVersions",
-                "/api/pluginManager/installBundle",
-                "/api/pluginManager/waitForInstall",
-                "/api/pluginManager/cancelInstall",
-                "/api/pluginManager/updateBundle",
-                "/api/pluginManager/removeBundle",
-            )
+            val operation = path in PLUGIN_OPERATION_PATHS
             val call = (if (operation) pluginOperationClient else httpClient).newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
@@ -466,6 +458,17 @@ interface WsChannelSink {
  */
 class WebSocketClosedException(val code: Int, reason: String) : IOException(
     "WebSocket closed code=$code reason=${reason.take(MAX_CLOSE_REASON_LENGTH)}",
+)
+
+/** Compiled once: membership is checked on every unary POST. */
+private val PLUGIN_OPERATION_PATHS = setOf(
+    "/api/pluginManager/inspect",
+    "/api/pluginManager/listVersions",
+    "/api/pluginManager/installBundle",
+    "/api/pluginManager/waitForInstall",
+    "/api/pluginManager/cancelInstall",
+    "/api/pluginManager/updateBundle",
+    "/api/pluginManager/removeBundle",
 )
 
 private const val MAX_CLOSE_REASON_LENGTH = 120

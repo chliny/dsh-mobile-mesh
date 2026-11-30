@@ -313,7 +313,9 @@ fun ChatListDrawer(
     // Blank sessions are scratch space the harness reuses. Active subagent transcripts remain
     // visible under their parent; completed subagents are omitted from grouped and search results.
     val listable = visibleSessions
-    val sessionsById = sessions.associateBy { it.sessionId }
+    // Rebuilt only when the roster changes: several later `remember` blocks key on it, and a fresh
+    // map every composition re-ran each of them (and the index itself) on every unrelated redraw.
+    val sessionsById = remember(sessions) { sessions.associateBy { it.sessionId } }
     val archivedSessions = sessions.filter { it.sessionId in archivedIds && it.origin != "subagent" }
     val workspaceSessionIds = workspaces.flatMap { it.sessionIds }.toSet()
 
@@ -364,9 +366,13 @@ fun ChatListDrawer(
         return out
     }
 
+    // O(1) lookup instead of a linear scan per workspace id: `rootsOf` runs inside the LazyColumn
+    // content lambda, so the old scan was O(sessions x workspace ids) on every redraw.
+    val listableById = remember(listable) { listable.associateBy { it.sessionId } }
+
     /** The root sessions a workspace header counts and lists: no subagents, no pinned duplicates. */
     fun rootsOf(workspace: WorkspaceRow): List<SessionRow> = workspace.sessionIds
-        .mapNotNull { id -> listable.firstOrNull { it.sessionId == id } }
+        .mapNotNull(listableById::get)
         .filterNot { it.sessionId in nestedIds || it.sessionId in pinnedSet }
 
     val workspaceRootCounts = remember(workspaces, listable, nestedIds, pinnedSet) {

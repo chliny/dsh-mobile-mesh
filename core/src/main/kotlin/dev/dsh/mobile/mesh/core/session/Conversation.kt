@@ -79,8 +79,13 @@ data class AssistantMessageNode(
      */
     val streaming: Boolean = false,
 ) : ChatNode {
-    val plainText: String
-        get() = blocks.filter { it.kind == "text" }.joinToString("") { it.text.orEmpty() }
+    // Read by the trajectory ledger and the copy action; the node is immutable, so computing the
+    // joined text once is safe and stops every read from re-allocating the whole message.
+    private val plainTextCache: String by lazy {
+        blocks.filter { it.kind == "text" }.joinToString("") { it.text.orEmpty() }
+    }
+
+    val plainText: String get() = plainTextCache
 }
 
 data class ToolCallNode(

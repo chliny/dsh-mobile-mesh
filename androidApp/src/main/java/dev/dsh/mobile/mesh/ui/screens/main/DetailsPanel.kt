@@ -56,6 +56,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dsh.mobile.mesh.R
 import dev.dsh.mobile.mesh.core.DshCore
 import dev.dsh.mobile.mesh.core.session.ChatNode
@@ -115,7 +116,7 @@ internal fun DetailsPanel(
     BackHandler(onBack = onClose)
     val store = rememberSessionStore()
     val manager = rememberConnectionManager()
-    val connection by manager.state.collectAsState()
+    val connection by manager.state.collectAsStateWithLifecycle()
     var observedGeneration by remember(manager) { mutableStateOf(manager.generation) }
     LaunchedEffect(manager) {
         manager.connectedGenerations.onSubscription {
@@ -127,19 +128,19 @@ internal fun DetailsPanel(
     val toast = rememberAppToast()
     val clipboard = LocalClipboardManager.current
 
-    val conversation by store.currentConversation.collectAsState()
-    val jobs by store.jobs.collectAsState()
-    val hostInfo by store.hostInfo.collectAsState()
-    val subagents by store.subagents.collectAsState()
-    val sessions by store.sessions.collectAsState()
-    val currentSessionId by store.currentSessionId.collectAsState()
-    val currentAddress by store.currentSessionAddress.collectAsState()
-    val stats by store.sessionStats.collectAsState()
-    val usage by store.tokenUsage.collectAsState()
-    val breakdown by store.contextBreakdown.collectAsState()
-    val pressure by store.contextPressure.collectAsState()
-    val models by store.models.collectAsState()
-    val agentPresets by store.agentPresets.collectAsState()
+    val conversation by store.currentConversation.collectAsStateWithLifecycle()
+    val jobs by store.jobs.collectAsStateWithLifecycle()
+    val hostInfo by store.hostInfo.collectAsStateWithLifecycle()
+    val subagents by store.subagents.collectAsStateWithLifecycle()
+    val sessions by store.sessions.collectAsStateWithLifecycle()
+    val currentSessionId by store.currentSessionId.collectAsStateWithLifecycle()
+    val currentAddress by store.currentSessionAddress.collectAsStateWithLifecycle()
+    val stats by store.sessionStats.collectAsStateWithLifecycle()
+    val usage by store.tokenUsage.collectAsStateWithLifecycle()
+    val breakdown by store.contextBreakdown.collectAsStateWithLifecycle()
+    val pressure by store.contextPressure.collectAsStateWithLifecycle()
+    val models by store.models.collectAsStateWithLifecycle()
+    val agentPresets by store.agentPresets.collectAsStateWithLifecycle()
     val current = sessions.firstOrNull { it.sessionId == currentSessionId }
     // A followed projection is newer than the (possibly cached) session/list hint.
     val currentPreset = ((conversation?.takeIf { it.sessionId == currentSessionId }
@@ -492,7 +493,7 @@ private fun JobsSection(
     killFailedLabel: String,
     showToast: (String) -> Unit,
 ) {
-    val jobOutputs by store.jobOutputById.collectAsState()
+    val jobOutputs by store.jobOutputById.collectAsStateWithLifecycle()
     if (jobs.isEmpty()) return
     DetailSection(stringResource(R.string.jobs_title)) {
         // A running job's elapsed time has to be driven by a ticker; reading the clock inside a

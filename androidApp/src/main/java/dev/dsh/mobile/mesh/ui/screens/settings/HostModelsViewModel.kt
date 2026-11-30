@@ -35,8 +35,10 @@ internal fun JsonElement?.modelSettingAt(path: List<String>): JsonElement? =
     path.fold(this) { value, key -> (value as? JsonObject)?.get(key) }
 internal fun JsonObject?.modelString(field: String): String? = (this?.get(field) as? JsonPrimitive)
     ?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
+private val CREDENTIAL_REF_PATTERN = Regex("[^A-Z0-9]+")
+
 internal fun modelCredentialRef(provider: String): String = provider.uppercase(Locale.ROOT)
-    .replace(Regex("[^A-Z0-9]+"), "_") + "_API_KEY"
+    .replace(CREDENTIAL_REF_PATTERN, "_") + "_API_KEY"
 internal fun modelEndpointValid(value: String): Boolean = value.toHttpUrlOrNull()?.let {
     it.username.isEmpty() && it.password.isEmpty()
 } == true

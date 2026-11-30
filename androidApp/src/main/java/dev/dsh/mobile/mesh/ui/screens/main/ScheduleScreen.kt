@@ -213,8 +213,11 @@ private fun scheduleFailure(error: RpcError, endpoint: String, unsupported: Stri
         "$unknown ${error.message}" else error.message
 }
 
+/** Compiled once: the list calls this for every row on every composition. */
+private val SCHEDULE_TIME_PATTERN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
 private fun formatScheduleTime(value: String): String = runCatching {
-    DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault()).format(Instant.parse(value))
+    SCHEDULE_TIME_PATTERN.withZone(ZoneId.systemDefault()).format(Instant.parse(value))
 }.getOrDefault(value)
 
 /**

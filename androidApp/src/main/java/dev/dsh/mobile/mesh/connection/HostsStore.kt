@@ -13,6 +13,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.MapSerializer
@@ -90,7 +91,10 @@ class HostsStore @Inject constructor(
 
     val hosts: Flow<List<HostConfig>> = rememberedHosts.hosts
 
-    val settings: Flow<AppSettings> = dataStore.data.map(::settingsFrom)
+    // DataStore re-emits on every key write. Without this, saving a draft or touching a host
+    // looked like a preference change to every `settings` collector (theme/locale, and the
+    // connection service restart logic in ConnectionManager).
+    val settings: Flow<AppSettings> = dataStore.data.map(::settingsFrom).distinctUntilChanged()
 
     suspend fun settingsOnce(): AppSettings = settings.first()
 

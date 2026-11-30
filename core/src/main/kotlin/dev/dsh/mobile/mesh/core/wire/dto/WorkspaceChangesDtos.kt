@@ -13,6 +13,9 @@ data class ChangedFile(
     val oversized: Boolean = false,
 )
 
+/** Compiled once: every changed-file row resolves its preview path on composition. */
+private val WINDOWS_ABSOLUTE_PATH = Regex("^[A-Za-z]:[/\\\\]")
+
 /** Summary returned for one workspace/changes event. */
 @Serializable
 data class ChangesSummary(
@@ -28,7 +31,7 @@ data class ChangesSummary(
     fun previewPath(file: ChangedFile): String {
         val path = file.path
         val directory = cwd?.takeUnless(String::isEmpty) ?: return path
-        if (path.startsWith('/') || path.startsWith("\\\\") || Regex("^[A-Za-z]:[/\\\\]").containsMatchIn(path)) {
+        if (path.startsWith('/') || path.startsWith("\\\\") || WINDOWS_ABSOLUTE_PATH.containsMatchIn(path)) {
             return path
         }
         val base = if (directory.startsWith('/')) directory.trimEnd('/') else directory.trimEnd('/', '\\')

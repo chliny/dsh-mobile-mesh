@@ -224,17 +224,19 @@ internal fun ForgeThreadsSheet(
                     label = { Text(stringResource(R.string.forge_threads_resolved)) },
                 )
             }
-            val threads = data.threads
-                .filter { pathFilter == null || it.path == pathFilter }
-                .filter { threadIds == null || it.id in threadIds }
-                .filter {
-                    when (filter) {
-                        ForgeThreadFilter.Unresolved -> !it.resolved
-                        ForgeThreadFilter.Resolved -> it.resolved
-                        ForgeThreadFilter.All -> true
+            val threads = remember(data.threads, pathFilter, threadIds, filter) {
+                data.threads
+                    .filter { pathFilter == null || it.path == pathFilter }
+                    .filter { threadIds == null || it.id in threadIds }
+                    .filter {
+                        when (filter) {
+                            ForgeThreadFilter.Unresolved -> !it.resolved
+                            ForgeThreadFilter.Resolved -> it.resolved
+                            ForgeThreadFilter.All -> true
+                        }
                     }
-                }
-                .sortedWith(compareBy({ it.path }, { (it.current ?: it.original)?.startLine ?: 0 }))
+                    .sortedWith(compareBy({ it.path }, { (it.current ?: it.original)?.startLine ?: 0 }))
+            }
             if (threads.isEmpty()) {
                 Text(stringResource(R.string.forge_thread_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
