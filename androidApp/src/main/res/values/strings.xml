@@ -441,6 +441,8 @@
     <string name="settings_appearance_light">Light</string>
     <string name="settings_appearance_dark">Dark</string>
     <string name="settings_appearance_system">System</string>
+    <string name="settings_lock_portrait">Lock portrait</string>
+    <string name="settings_lock_portrait_hint">Keep the app upright when the device is turned</string>
     <string name="settings_readonly_banner">Settings are read-only over the network. Open the harness on its own computer to change them.</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notifications_turn">Notify when a turn completes</string>

@@ -1,6 +1,7 @@
 package dev.dsh.mobile.mesh
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -56,6 +57,7 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             hostsStore.settings.collect { settings ->
                 applyNightMode(settings.themePreference)
+                applyOrientation(settings.lockPortrait)
 
                 val desiredLocales = settings.localeOverride?.let { tag ->
                     LocaleListCompat.forLanguageTags(tag)
@@ -135,5 +137,25 @@ class MainActivity : AppCompatActivity() {
         if (AppCompatDelegate.getDefaultNightMode() != mode) {
             AppCompatDelegate.setDefaultNightMode(mode)
         }
+    }
+
+    /**
+     * Honour [dev.dsh.mobile.mesh.connection.AppSettings.lockPortrait].
+     *
+     * `SENSOR_PORTRAIT` rather than plain `PORTRAIT`: the requirement is "never landscape", not
+     * "always 0°", so holding the phone upside down keeps the text readable instead of showing an
+     * inverted screen. `UNSPECIFIED` hands the choice back to the platform when the switch is off.
+     *
+     * The manifest already declares `configChanges="orientation|screenSize"`, so the rotation this
+     * triggers is delivered as `onConfigurationChanged` — changing the preference never tears the
+     * activity down and loses the open screen.
+     */
+    private fun applyOrientation(lockPortrait: Boolean) {
+        val requested = if (lockPortrait) {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        if (requestedOrientation != requested) requestedOrientation = requested
     }
 }

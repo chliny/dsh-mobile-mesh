@@ -265,6 +265,8 @@
     <string name="settings_appearance_light">สว่าง</string>
     <string name="settings_appearance_dark">มืด</string>
     <string name="settings_appearance_system">ตามระบบ</string>
+    <string name="settings_lock_portrait">ล็อกแนวตั้ง</string>
+    <string name="settings_lock_portrait_hint">ให้แอปอยู่ในแนวตั้งเมื่อหมุนอุปกรณ์</string>
     <string name="settings_readonly_banner">การตั้งค่าเป็นแบบอ่านอย่างเดียวผ่านเครือข่าย เปิด Harness บนคอมพิวเตอร์ของมันเองเพื่อเปลี่ยนแปลง</string>
     <string name="settings_notifications">การแจ้งเตือน</string>
     <string name="settings_notifications_turn">แจ้งเตือนเมื่อเทิร์นเสร็จสมบูรณ์</string>

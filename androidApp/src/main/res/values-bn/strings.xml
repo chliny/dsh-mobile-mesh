@@ -265,6 +265,8 @@
     <string name="settings_appearance_light">লাইট</string>
     <string name="settings_appearance_dark">ডার্ক</string>
     <string name="settings_appearance_system">সিস্টেম</string>
+    <string name="settings_lock_portrait">পোর্ট্রেট লক করুন</string>
+    <string name="settings_lock_portrait_hint">ডিভাইস ঘোরালেও অ্যাপটি খাড়া রাখুন</string>
     <string name="settings_readonly_banner">সেটিংস নেটওয়ার্কে শুধুমাত্র পাঠযোগ্য। সেগুলো পরিবর্তন করতে নিজের কম্পিউটারে Harness খুলুন।</string>
     <string name="settings_notifications">বিজ্ঞপ্তি</string>
     <string name="settings_notifications_turn">টার্ন সম্পন্ন হলে জানান</string>

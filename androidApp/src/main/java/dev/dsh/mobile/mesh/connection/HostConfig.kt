@@ -144,6 +144,14 @@ data class AppSettings(
     val notifyNeedsAction: Boolean = true,
     val themePreference: String = "system", // light | dark | system
     val localeOverride: String? = null, // null = system
+    /**
+     * Keep the app upright instead of following the device into landscape.
+     *
+     * Off by default: rotation is the platform's behaviour until someone asks otherwise. On, the
+     * activity holds a portrait-only orientation, so turning the phone never reflows a transcript
+     * mid-scroll.
+     */
+    val lockPortrait: Boolean = false,
     val knownPorts: List<Int> = listOf(3080),
     /**
      * Whether to ask GitHub for the latest release on start.

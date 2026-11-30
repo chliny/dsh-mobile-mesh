@@ -267,6 +267,8 @@
     <string name="settings_appearance_light">Clair</string>
     <string name="settings_appearance_dark">Sombre</string>
     <string name="settings_appearance_system">Système</string>
+    <string name="settings_lock_portrait">Verrouiller en portrait</string>
+    <string name="settings_lock_portrait_hint">Garder l’application à la verticale quand l’appareil est tourné</string>
     <string name="settings_readonly_banner">Les paramètres sont en lecture seule via le réseau. Ouvrez le Harness sur son propre ordinateur pour les modifier.</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_notifications_turn">Notifier à la fin d’un tour</string>

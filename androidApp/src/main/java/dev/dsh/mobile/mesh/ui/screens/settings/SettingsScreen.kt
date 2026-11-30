@@ -235,6 +235,11 @@ fun SettingsScreen(
                 SettingsCard(stringResource(R.string.settings_general)) {
                     LanguageRow(settings) { tag -> viewModel.set { it.copy(localeOverride = tag) } }
                     AppearanceRow(settings) { mode -> viewModel.set { it.copy(themePreference = mode) } }
+                    ToggleRow(
+                        stringResource(R.string.settings_lock_portrait),
+                        settings.lockPortrait,
+                        stringResource(R.string.settings_lock_portrait_hint),
+                    ) { viewModel.set { it.copy(lockPortrait = !it.lockPortrait) } }
                 }
 
                 SettingsCard(stringResource(R.string.settings_connection)) {

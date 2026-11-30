@@ -265,6 +265,8 @@
     <string name="settings_appearance_light">روشن</string>
     <string name="settings_appearance_dark">تاریک</string>
     <string name="settings_appearance_system">سسٹم</string>
+    <string name="settings_lock_portrait">پورٹریٹ لاک کریں</string>
+    <string name="settings_lock_portrait_hint">ڈیوائس گھمانے پر ایپ کو سیدھا رکھیں</string>
     <string name="settings_readonly_banner">سیٹنگز نیٹ ورک پر صرف پڑھنے کے لیے ہیں۔ انہیں تبدیل کرنے کے لیے Harness کو اس کے اپنے کمپیوٹر پر کھولیں۔</string>
     <string name="settings_notifications">اطلاعات</string>
     <string name="settings_notifications_turn">ٹرن مکمل ہونے پر اطلاع دیں</string>

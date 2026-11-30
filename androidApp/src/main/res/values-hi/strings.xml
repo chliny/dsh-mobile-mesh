@@ -265,6 +265,8 @@
     <string name="settings_appearance_light">लाइट</string>
     <string name="settings_appearance_dark">डार्क</string>
     <string name="settings_appearance_system">सिस्टम</string>
+    <string name="settings_lock_portrait">पोर्ट्रेट लॉक करें</string>
+    <string name="settings_lock_portrait_hint">डिवाइस घुमाने पर ऐप को सीधा रखें</string>
     <string name="settings_readonly_banner">सेटिंग्स नेटवर्क पर केवल-पढ़ने के लिए हैं। उन्हें बदलने के लिए Harness को उसके अपने कंप्यूटर पर खोलें।</string>
     <string name="settings_notifications">सूचनाएं</string>
     <string name="settings_notifications_turn">टर्न पूरा होने पर सूचित करें</string>

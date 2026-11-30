@@ -265,6 +265,8 @@
     <string name="settings_appearance_light">Светлая</string>
     <string name="settings_appearance_dark">Тёмная</string>
     <string name="settings_appearance_system">Системная</string>
+    <string name="settings_lock_portrait">Блокировать портретную ориентацию</string>
+    <string name="settings_lock_portrait_hint">Не поворачивать приложение при повороте устройства</string>
     <string name="settings_readonly_banner">Настройки доступны только для чтения через сеть. Откройте Harness на его собственном компьютере, чтобы изменить их.</string>
     <string name="settings_notifications">Уведомления</string>
     <string name="settings_notifications_turn">Уведомлять о завершении хода</string>

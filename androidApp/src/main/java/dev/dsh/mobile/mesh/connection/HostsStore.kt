@@ -43,6 +43,7 @@ class HostsStore @Inject constructor(
         val NOTIFY_ACTION = booleanPreferencesKey("notify_action")
         val THEME = stringPreferencesKey("theme")
         val LOCALE = stringPreferencesKey("locale")
+        val LOCK_PORTRAIT = booleanPreferencesKey("lock_portrait")
         val PORTS = stringPreferencesKey("ports_json")
         val SESSION_SORT = stringPreferencesKey("session_sort")
         val WORKSPACE_EXPANSION = stringPreferencesKey("workspace_expansion_json")
@@ -204,6 +205,7 @@ class HostsStore @Inject constructor(
             prefs[Keys.NOTIFY_GOAL] = next.notifyGoal
             prefs[Keys.NOTIFY_ACTION] = next.notifyNeedsAction
             prefs[Keys.THEME] = next.themePreference
+            prefs[Keys.LOCK_PORTRAIT] = next.lockPortrait
             prefs[Keys.UPDATE_CHECK] = next.updateCheckEnabled
             next.localeOverride?.let { prefs[Keys.LOCALE] = it } ?: prefs.remove(Keys.LOCALE)
             themePreference = next.themePreference
@@ -230,6 +232,7 @@ class HostsStore @Inject constructor(
             notifyNeedsAction = prefs[Keys.NOTIFY_ACTION] ?: true,
             themePreference = prefs[Keys.THEME] ?: "system",
             localeOverride = prefs[Keys.LOCALE],
+            lockPortrait = prefs[Keys.LOCK_PORTRAIT] ?: false,
             knownPorts = ports,
             updateCheckEnabled = prefs[Keys.UPDATE_CHECK] ?: true,
             dismissedUpdate = prefs[Keys.DISMISSED_UPDATE],

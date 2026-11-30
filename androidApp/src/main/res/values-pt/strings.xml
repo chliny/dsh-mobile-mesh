@@ -265,6 +265,8 @@
     <string name="settings_appearance_light">Claro</string>
     <string name="settings_appearance_dark">Escuro</string>
     <string name="settings_appearance_system">Sistema</string>
+    <string name="settings_lock_portrait">Bloquear em retrato</string>
+    <string name="settings_lock_portrait_hint">Manter o app na vertical ao girar o dispositivo</string>
     <string name="settings_readonly_banner">As configurações são somente leitura pela rede. Abra o Harness no próprio computador para alterá-las.</string>
     <string name="settings_notifications">Notificações</string>
     <string name="settings_notifications_turn">Notificar quando um turno for concluído</string>

@@ -265,6 +265,8 @@
     <string name="settings_appearance_light">فاتح</string>
     <string name="settings_appearance_dark">داكن</string>
     <string name="settings_appearance_system">النظام</string>
+    <string name="settings_lock_portrait">قفل الوضع الرأسي</string>
+    <string name="settings_lock_portrait_hint">إبقاء التطبيق رأسيًا عند تدوير الجهاز</string>
     <string name="settings_readonly_banner">الإعدادات للقراءة فقط عبر الشبكة. افتح Harness على جهاز الكمبيوتر الخاص به لتغييرها.</string>
     <string name="settings_notifications">الإشعارات</string>
     <string name="settings_notifications_turn">الإشعار عند اكتمال جولة</string>
