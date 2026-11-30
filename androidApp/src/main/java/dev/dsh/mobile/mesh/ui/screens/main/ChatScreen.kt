@@ -153,8 +153,13 @@ internal fun ChatScreen(
     // Flow emissions can arrive in different frames after a switch. Never pass the old
     // conversation (including its nodes, gap and trajectory) to the newly selected session.
     val visibleConversation = conversationForSelectedSession(conversation, currentSessionId)
-    val visiblePlan = visibleConversation?.projections?.get("plan")?.let { value ->
-        runCatching { decodeFromJsonElement(PlanStateView.serializer(), value) }.getOrNull()
+    // Decode each projection once per value, not once per composition: the transcript recomposes
+    // at the streaming cadence and these projections rarely change.
+    val planProjection = visibleConversation?.projections?.get("plan")
+    val visiblePlan = remember(planProjection) {
+        planProjection?.let { value ->
+            runCatching { decodeFromJsonElement(PlanStateView.serializer(), value) }.getOrNull()
+        }
     }
     val currentSession = sessions.firstOrNull { it.sessionId == currentSessionId }
     val childAddress = sessionAddress as? dev.dsh.mobile.mesh.core.wire.dto.SessionAddress.Subagent
@@ -612,8 +617,12 @@ internal fun ChatScreen(
                 )
             }
 
+            val conversationNodes = visibleConversation?.nodes ?: emptyList()
+            // One index per node list instead of one scan per visible tool card per composition:
+            // an answer streams at the rebuild cadence, so the scan used to run on every frame.
+            val toolResults = remember(conversationNodes) { toolResultsByCallId(conversationNodes) }
             val nodeContext = ChatNodeContext(
-                nodes = visibleConversation?.nodes ?: emptyList(),
+                nodes = conversationNodes,
                 hasMore = visibleConversation?.hasMore == true,
                 sessionId = currentSessionId,
                 disclosures = disclosureScope,
@@ -625,6 +634,7 @@ internal fun ChatScreen(
                 running = visibleConversation?.running == true,
                 cwd = workingDirectory,
                 presentation = transcriptPresentation,
+                toolResultsByCallId = toolResults,
                 onOpenSubagent = onOpenSubagent,
                 onBranchFrom = { seq ->
                     scope.launch {
@@ -683,14 +693,18 @@ internal fun ChatScreen(
             val questions = pendingQuestions?.takeIf { it.sessionId == currentSessionId }
             val decisionPending = approval != null || questions != null
             if (!decisionPending) visibleConversation?.let { conv ->
+                val todoProjection = conv.projections["todos"]
+                val goalProjection = conv.projections["goal"]
+                val todos = remember(todoProjection) { parseTodos(todoProjection) }
+                val goal = remember(goalProjection) { parseGoal(goalProjection) }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    parseTodos(conv.projections["todos"])?.let { TodoDock(it, DisclosureKeys.dock("todo"), disclosureScope) }
-                    parseGoal(conv.projections["goal"])?.let { GoalBar(it, store) }
+                    todos?.let { TodoDock(it, DisclosureKeys.dock("todo"), disclosureScope) }
+                    goal?.let { GoalBar(it, store) }
                     QueueDock(
                         queue = conv.queue,
                         store = store,

@@ -37,7 +37,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
 
-private fun isAbsolutePreviewPath(path: String): Boolean = path.startsWith('/') || path.matches(Regex("^[A-Za-z]:/.*"))
+/** Compiled once: navigation paths are validated on every page change. */
+private val WINDOWS_ABSOLUTE_PATH = Regex("^[A-Za-z]:/.*")
+private val WINDOWS_DRIVE_ROOT = Regex("^[A-Za-z]:/$")
+
+private fun isAbsolutePreviewPath(path: String): Boolean = path.startsWith('/') || path.matches(WINDOWS_ABSOLUTE_PATH)
 
 private fun cleanPreviewPath(path: String): String? = path.replace('\\', '/').takeIf { clean ->
     clean.isNotEmpty() && clean != "." && !clean.startsWith("//") &&
@@ -48,9 +52,9 @@ internal fun safePreviewPath(path: String, cwd: String?): String? {
     val clean = cleanPreviewPath(path) ?: return null
     if (!isAbsolutePreviewPath(clean)) return clean
     val root = cwd?.replace('\\', '/')?.let { value ->
-        if (value == "/" || value.matches(Regex("^[A-Za-z]:/$"))) value else value.trimEnd('/')
+        if (value == "/" || value.matches(WINDOWS_DRIVE_ROOT)) value else value.trimEnd('/')
     }?.takeIf { it.isNotEmpty() } ?: return null
-    val isWindowsRoot = root.matches(Regex("^[A-Za-z]:/.*"))
+    val isWindowsRoot = root.matches(WINDOWS_ABSOLUTE_PATH)
     if (!clean.startsWith(root, ignoreCase = isWindowsRoot) ||
         clean.length <= root.length || (!root.endsWith('/') && clean[root.length] != '/')) return null
     // Old Hosts may report a moved working directory but still resolve relative file paths

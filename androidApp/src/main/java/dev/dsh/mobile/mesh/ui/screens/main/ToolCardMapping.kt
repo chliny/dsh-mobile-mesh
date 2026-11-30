@@ -300,8 +300,12 @@ private fun resolveTerminalCwd(workdir: String?, sessionCwd: String?): String? {
     return normalizeSegments(sessionCwd.trimEnd('/', '\\') + separator + workdir)
 }
 
+/** Compiled once: a tool card re-resolves its paths on every composition of a streaming answer. */
+private val WINDOWS_DRIVE_PREFIX = Regex("^[A-Za-z]:")
+private val DOT_SEGMENT = Regex("(?:^|[/\\\\])\\.\\.?(?:[/\\\\]|$)")
+
 private fun isAbsolutePath(path: String): Boolean =
-    path.startsWith("/") || path.startsWith("\\") || Regex("^[A-Za-z]:").containsMatchIn(path)
+    path.startsWith("/") || path.startsWith("\\") || WINDOWS_DRIVE_PREFIX.containsMatchIn(path)
 
 /**
  * Collapse `.` and `..` so the label names the directory the command ran in.
@@ -311,11 +315,11 @@ private fun isAbsolutePath(path: String): Boolean =
  * dropped, which is what a filesystem does with it.
  */
 private fun normalizeSegments(path: String): String {
-    if (!Regex("(?:^|[/\\\\])\\.\\.?(?:[/\\\\]|$)").containsMatchIn(path)) return path
+    if (!DOT_SEGMENT.containsMatchIn(path)) return path
     val backslashed = path.contains('\\') && !path.contains('/')
     val separator = if (backslashed) "\\" else "/"
     val rooted = path.startsWith("/") || path.startsWith("\\")
-    val drive = Regex("^[A-Za-z]:").find(path)?.value.orEmpty()
+    val drive = WINDOWS_DRIVE_PREFIX.find(path)?.value.orEmpty()
     val body = collapse(path.substring(drive.length), rooted || drive.isNotEmpty(), separator)
     val leading = if (rooted) separator else ""
     return if (drive.isEmpty()) "$leading$body" else "$drive${if (rooted) leading else separator}$body"

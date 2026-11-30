@@ -90,6 +90,11 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
 /** Workspace links use the same preview callback as read/write tool rows. */
+/** Compiled once: link parsing runs for every Markdown link the reader opens. */
+private val URL_SCHEME_TARGET = Regex("^[A-Za-z][A-Za-z0-9+.-]*:.*")
+private val WINDOWS_TARGET = Regex("^[A-Za-z]:[\\\\/].*")
+private val FILE_LINE_FRAGMENT = Regex("L([1-9][0-9]*)(?:-L([1-9][0-9]*))?")
+
 internal fun markdownWorkspaceLinkPath(target: String): String? {
     val link = target.trim().trim('<', '>')
     if (link.isBlank() || link.startsWith('#') || link.startsWith("//")) return null
@@ -97,7 +102,7 @@ internal fun markdownWorkspaceLinkPath(target: String): String? {
         return runCatching { java.net.URI(link).takeIf { it.host.isNullOrBlank() }?.path }.getOrNull()?.takeIf { it.isNotBlank() }
     }
     // A Windows drive is a path; any other scheme belongs to the platform URI handler.
-    if (link.matches(Regex("^[A-Za-z][A-Za-z0-9+.-]*:.*")) && !link.matches(Regex("^[A-Za-z]:[\\\\/].*"))) return null
+    if (link.matches(URL_SCHEME_TARGET) && !link.matches(WINDOWS_TARGET)) return null
     val rawPath = link.substringBefore('#').substringBefore('?')
     val path = runCatching {
         java.net.URLDecoder.decode(rawPath.replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8)
@@ -105,21 +110,21 @@ internal fun markdownWorkspaceLinkPath(target: String): String? {
     return path?.takeIf {
         it.isNotBlank() && it != "." && !it.startsWith("//") && !it.startsWith("\\\\") &&
             it.none { char -> char.isISOControl() } &&
-            (!it.matches(Regex("^[A-Za-z][A-Za-z0-9+.-]*:.*")) || it.matches(Regex("^[A-Za-z]:[\\\\/].*")))
+            (!it.matches(URL_SCHEME_TARGET) || it.matches(WINDOWS_TARGET))
     }
 }
 
 private fun markdownLinkHasExternalScheme(target: String): Boolean =
     target.trim().startsWith("//") ||
-        (target.trim().matches(Regex("^[A-Za-z][A-Za-z0-9+.-]*:.*")) &&
-            !target.trim().matches(Regex("^[A-Za-z]:[\\\\/].*")))
+        (target.trim().matches(URL_SCHEME_TARGET) &&
+            !target.trim().matches(WINDOWS_TARGET))
 
 internal data class FileLineTarget(val path: String, val line: Int?)
 
 /** Match the Web preview's 1-based #Lstart[-Lend] navigation without guessing a line from filenames. */
 internal fun markdownFileLineTarget(target: String): FileLineTarget? {
     val fragment = target.substringAfter('#', missingDelimiterValue = "")
-    val match = Regex("L([1-9][0-9]*)(?:-L([1-9][0-9]*))?").matchEntire(fragment) ?: return null
+    val match = FILE_LINE_FRAGMENT.matchEntire(fragment) ?: return null
     val line = match.groupValues[1].toIntOrNull() ?: return null
     val end = match.groupValues[2].takeIf(String::isNotEmpty)?.toIntOrNull() ?: line
     if (end < line) return null
@@ -165,6 +170,15 @@ internal data class ChatNodeContext(
     val onFeedback: (Long, Boolean) -> Unit,
     val onActionFeedback: (String) -> Unit = {},
     val hasMore: Boolean = false,
+    /**
+     * Tool results keyed by call id, or null when the caller did not build the index.
+     *
+     * A tool card needs its result, and scanning [nodes] for it ran once per visible card per
+     * composition — the transcript re-composes at the streaming cadence, so that scan was paid
+     * every frame of a long answer. The transcript builds this index once per node list; previews
+     * and tests that construct a context directly keep the scan through null.
+     */
+    val toolResultsByCallId: Map<String, ToolResultNode>? = null,
 ) {
     /**
      * One disclosure row's open/closed flag.
@@ -175,6 +189,15 @@ internal data class ChatNodeContext(
     @Composable
     fun disclosure(key: String): DisclosureBinding = rememberDisclosure(disclosures, key)
 }
+
+/**
+ * Tool results keyed by call id, the first occurrence winning — a call has exactly one result.
+ *
+ * Built once per node list: [ChatNodeContext.toolResultsByCallId] hands this to every tool card so
+ * none of them scans the transcript again on composition.
+ */
+internal fun toolResultsByCallId(nodes: List<ChatNode>): Map<String, ToolResultNode> =
+    nodes.filterIsInstance<ToolResultNode>().distinctBy { it.callId }.associateBy { it.callId }
 
 /**
  * One node of the conversation. The `when` is exhaustive over [ChatNode] on purpose: a harness that
@@ -727,30 +750,41 @@ private fun PresentedFilesRow(node: PresentedFilesNode, context: ChatNodeContext
 
 @Composable
 private fun ToolCallRow(node: ToolCallNode, context: ChatNodeContext) {
-    val result = context.nodes
-        .filterIsInstance<ToolResultNode>()
-        .firstOrNull { it.callId == node.callId }
+    val indexedResult = context.toolResultsByCallId
+    val result = if (indexedResult != null) {
+        indexedResult[node.callId]
+    } else {
+        context.nodes
+            .filterIsInstance<ToolResultNode>()
+            .firstOrNull { it.callId == node.callId }
+    }
 
     if (node.name == "todo_write" && todoCallSummary(node.arguments) != null) {
         TodoWriteRow(node, result, context)
         return
     }
 
-    val card = buildToolCardView(
-        call = node,
-        result = result,
-        running = result == null && context.running,
-        cwd = context.cwd,
-        home = context.home,
-    )
+    // Both models are pure functions of the call and its result. The transcript re-composes this
+    // card while the answer streams, so re-parsing the arguments JSON on every frame is waste.
+    val card = remember(node, result, context.running, context.cwd, context.home) {
+        buildToolCardView(
+            call = node,
+            result = result,
+            running = result == null && context.running,
+            cwd = context.cwd,
+            home = context.home,
+        )
+    }
     // The row header is derived here rather than taken from the card: only this layer knows the
     // tool's name and the session's cwd, which is what turns an absolute path into `app\build.gradle.kts`.
-    val row = toolRowModel(
-        toolName = node.name,
-        argumentsJson = node.arguments,
-        cwd = context.cwd,
-        viewTitle = null,
-    )
+    val row = remember(node.name, node.arguments, context.cwd) {
+        toolRowModel(
+            toolName = node.name,
+            argumentsJson = node.arguments,
+            cwd = context.cwd,
+            viewTitle = null,
+        )
+    }
     val localizedToolTitle = stringResource(row.variant.titleResource())
     val expanded = context.disclosure(DisclosureKeys.toolCall(node.callId))
     val directFilePath = directFilePathForTool(row.variant, card)

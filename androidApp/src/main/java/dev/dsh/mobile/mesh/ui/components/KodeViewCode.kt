@@ -141,6 +141,18 @@ internal fun kodeviewLanguage(pathOrLanguage: String?): SyntaxLanguage {
     }
 }
 
+/**
+ * Token patterns for [highlightConfigCode].
+ *
+ * Compiled once instead of once per call: a transcript code block re-highlights whenever its
+ * document re-composes, and a `Regex` literal allocates and compiles its automaton every time.
+ */
+private val JSON_HIGHLIGHT = Regex("\\\"(?:\\\\.|[^\\\"\\\\])*\\\"(?=\\s*:)|\\\"(?:\\\\.|[^\\\"\\\\])*\\\"|\\b(?:true|false|null|-?\\d+(?:\\.\\d+)?)\\b|//[^\\n]*")
+private val MARKUP_HIGHLIGHT = Regex("<!--[\\s\\S]*?-->|</?[A-Za-z][\\w:.-]*|[\\w:.-]+(?=\\s*=)|\\\"[^\\\"]*\\\"|'[^']*'")
+private val CSS_HIGHLIGHT = Regex("/\\*[\\s\\S]*?\\*/|\\\"[^\\\"]*\\\"|'[^']*'|#[0-9a-fA-F]{3,8}\\b|[\\w-]+(?=\\s*:)|\\b\\d+(?:\\.\\d+)?(?:px|rem|em|%)?\\b")
+private val SQL_HIGHLIGHT = Regex("--[^\\n]*|/\\*[\\s\\S]*?\\*/|'(?:''|[^'])*'|\\\"(?:\\\"\\\"|[^\\\"])*\\\"|(?i)\\b(?:select|from|where|join|inner|left|right|on|insert|into|values|update|set|delete|create|alter|drop|table|index|as|and|or|not|null|is|in|like|order|by|group|having|limit|offset|distinct|case|when|then|else|end|with|union|all|returning)\\b|\\b\\d+(?:\\.\\d+)?\\b")
+private val CONFIG_HIGHLIGHT = Regex("#[^\\n]*|//[^\\n]*|\\\"(?:\\\\.|[^\\\"\\\\])*\\\"|'[^']*'|[\\w.-]+(?=\\s*[:=])|(?m)^[A-Z]+(?=\\s)|\\b(?:true|false|null|-?\\d+(?:\\.\\d+)?)\\b")
+
 /** Colors configuration keys, strings, values, and comments without loading a WebView or parsing whole files. */
 internal fun highlightConfigCode(code: String, path: String?, darkMode: Boolean): AnnotatedString {
     val name = path?.substringAfterLast('/')?.lowercase().orEmpty()
@@ -158,11 +170,11 @@ internal fun highlightConfigCode(code: String, path: String?, darkMode: Boolean)
     val literal = if (darkMode) Color(0xFFFFB86C) else Color(0xFF1C7ED6)
     val comment = if (darkMode) Color(0xFF8B949E) else Color(0xFF868E96)
     val pattern = when (format) {
-        "json" -> Regex("\\\"(?:\\\\.|[^\\\"\\\\])*\\\"(?=\\s*:)|\\\"(?:\\\\.|[^\\\"\\\\])*\\\"|\\b(?:true|false|null|-?\\d+(?:\\.\\d+)?)\\b|//[^\\n]*")
-        "markup" -> Regex("<!--[\\s\\S]*?-->|</?[A-Za-z][\\w:.-]*|[\\w:.-]+(?=\\s*=)|\\\"[^\\\"]*\\\"|'[^']*'")
-        "css" -> Regex("/\\*[\\s\\S]*?\\*/|\\\"[^\\\"]*\\\"|'[^']*'|#[0-9a-fA-F]{3,8}\\b|[\\w-]+(?=\\s*:)|\\b\\d+(?:\\.\\d+)?(?:px|rem|em|%)?\\b")
-        "sql" -> Regex("--[^\\n]*|/\\*[\\s\\S]*?\\*/|'(?:''|[^'])*'|\\\"(?:\\\"\\\"|[^\\\"])*\\\"|(?i)\\b(?:select|from|where|join|inner|left|right|on|insert|into|values|update|set|delete|create|alter|drop|table|index|as|and|or|not|null|is|in|like|order|by|group|having|limit|offset|distinct|case|when|then|else|end|with|union|all|returning)\\b|\\b\\d+(?:\\.\\d+)?\\b")
-        else -> Regex("#[^\\n]*|//[^\\n]*|\\\"(?:\\\\.|[^\\\"\\\\])*\\\"|'[^']*'|[\\w.-]+(?=\\s*[:=])|(?m)^[A-Z]+(?=\\s)|\\b(?:true|false|null|-?\\d+(?:\\.\\d+)?)\\b")
+        "json" -> JSON_HIGHLIGHT
+        "markup" -> MARKUP_HIGHLIGHT
+        "css" -> CSS_HIGHLIGHT
+        "sql" -> SQL_HIGHLIGHT
+        else -> CONFIG_HIGHLIGHT
     }
     return buildAnnotatedString {
         append(code)

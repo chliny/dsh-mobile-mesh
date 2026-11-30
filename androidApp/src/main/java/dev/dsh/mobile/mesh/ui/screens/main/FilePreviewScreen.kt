@@ -73,11 +73,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withContext
 
+/** Compiled once: preview paths are validated on every composition of the page. */
+private val WINDOWS_PATH = Regex("^[A-Za-z]:[/\\\\].*")
+private val WINDOWS_POSIX_PATH = Regex("^[A-Za-z]:/.*")
+
 internal fun svgDataUrl(bytes: ByteArray): String =
     "data:image/svg+xml;base64,${java.util.Base64.getEncoder().encodeToString(bytes)}"
 
 internal fun absoluteWorkspacePath(path: String, workspaceRoot: String?): String? = when {
-    path.startsWith('/') || path.matches(Regex("^[A-Za-z]:[/\\\\].*")) -> path
+    path.startsWith('/') || path.matches(WINDOWS_PATH) -> path
     workspaceRoot.isNullOrBlank() -> null
     else -> workspaceRoot.trimEnd('/', '\\') + "/" + path.trimStart('/', '\\')
 }
@@ -93,7 +97,7 @@ internal suspend fun resolveMarkdownImage(
     if (cleanSource.startsWith("http://", ignoreCase = true) || cleanSource.startsWith("https://", ignoreCase = true) ||
         cleanSource.startsWith("data:", ignoreCase = true)) return cleanSource
     val path = markdownWorkspaceLinkPath(cleanSource)?.replace("\\", "/") ?: return null
-    val imagePath = if (path.startsWith('/') || path.matches(Regex("^[A-Za-z]:/.*"))) path
+    val imagePath = if (path.startsWith('/') || path.matches(WINDOWS_POSIX_PATH)) path
         else if (!baseDirectory.isNullOrBlank()) "$baseDirectory/$path" else path
     // The workspace file API returns bytes but no MIME type. WebView needs an image MIME for data URLs.
     val mime = when (path.substringAfterLast('.', "").lowercase()) {
@@ -117,7 +121,7 @@ internal suspend fun resolveMarkdownImage(
 
 internal fun resolveMarkdownFileTarget(markdownPath: String, target: String): String? {
     val link = markdownWorkspaceLinkPath(target) ?: return null
-    if (link.startsWith("/") || link.matches(Regex("^[A-Za-z]:[/\\\\].*"))) return link
+    if (link.startsWith("/") || link.matches(WINDOWS_PATH)) return link
     val parent = markdownPath.substringBeforeLast('/', "")
     return java.nio.file.Paths.get(parent, link).normalize().toString()
 }

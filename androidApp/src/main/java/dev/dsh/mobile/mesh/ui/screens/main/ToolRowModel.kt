@@ -146,13 +146,17 @@ internal fun toolRowModel(
  * `D:\LabTeto\deepseek-mobile\app\build.gradle.kts`. Handles either separator, because the harness
  * host may be Windows or POSIX regardless of what the phone runs.
  */
+/** Compiled once: every tool row relativizes its path on each composition. */
+private val WINDOWS_DRIVE_ROOT = Regex("^[A-Za-z]:/$")
+private val WINDOWS_DRIVE_PATH = Regex("^[A-Za-z]:/.*")
+
 internal fun relativizeToCwd(text: String, cwd: String?): String {
     val root = cwd?.takeIf { it.isNotEmpty() } ?: return text
     val slashRoot = root.replace('\\', '/')
-    val normalizedRoot = if (slashRoot == "/" || slashRoot.matches(Regex("^[A-Za-z]:/$"))) slashRoot else slashRoot.trimEnd('/')
+    val normalizedRoot = if (slashRoot == "/" || slashRoot.matches(WINDOWS_DRIVE_ROOT)) slashRoot else slashRoot.trimEnd('/')
     if (normalizedRoot.isEmpty()) return text
     val normalizedText = text.replace('\\', '/')
-    val windowsRoot = normalizedRoot.matches(Regex("^[A-Za-z]:/.*"))
+    val windowsRoot = normalizedRoot.matches(WINDOWS_DRIVE_PATH)
     if (!normalizedText.startsWith(normalizedRoot, ignoreCase = windowsRoot)) return text
     if (normalizedText.length > normalizedRoot.length && !normalizedRoot.endsWith('/') &&
         normalizedText[normalizedRoot.length] != '/') return text
