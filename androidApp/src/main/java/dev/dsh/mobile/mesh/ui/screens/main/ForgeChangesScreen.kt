@@ -629,14 +629,21 @@ private fun ForgeDiffStats(
     }
 }
 
-/** Summary line that keeps its columns aligned with the file rows below it. */
+/**
+ * Summary line that keeps its columns aligned with the file rows below it.
+ *
+ * The file count sits on the file-name column, the fixed-width diff stats on the file rows' stat
+ * columns, and, when [reviewed] is not null, the viewed progress under the rows' viewed control.
+ * [reserveViewedColumn] keeps the stats clear of that control when the rows show one.
+ */
 @Composable
-private fun ForgeSummaryHeader(
+internal fun ForgeSummaryHeader(
     fileCount: Int,
     additions: Int,
     deletions: Int,
-    reviewed: Int,
+    reviewed: Int?,
     selectedCommits: String?,
+    reserveViewedColumn: Boolean = true,
 ) {
     val summaryStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp)
     Column(Modifier.fillMaxWidth()) {
@@ -667,11 +674,11 @@ private fun ForgeSummaryHeader(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ForgeDiffStats(additions = additions, deletions = deletions, style = summaryStyle)
-                    Spacer(Modifier.width(48.dp))
+                    if (reserveViewedColumn) Spacer(Modifier.width(48.dp))
                 }
             },
         )
-        if (fileCount > 0) {
+        if (reviewed != null && fileCount > 0) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.End,

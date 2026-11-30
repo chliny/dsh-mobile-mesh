@@ -140,6 +140,8 @@ internal fun ForgeChangeRequestScreen(
         }
     }
     val visibleFiles = filterForgeFiles(diff?.files.orEmpty(), lens, hideTests)
+    val visibleAdditions = visibleFiles.sumOf { it.additions }
+    val visibleDeletions = visibleFiles.sumOf { it.deletions }
     val viewedCount = visibleFiles.count { viewedMarks?.files?.get(it.path) == "viewed" }
     val hasActions = snapshot != null && (
         (snapshot.state == "open" && snapshot.draft) ||
@@ -241,6 +243,28 @@ internal fun ForgeChangeRequestScreen(
             ) {
                 item(key = "summary") {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // The source branch row, mirroring the changes page's checkout row.
+                        if (snapshot != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    FeatherIcons.GitBranch,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    "${snapshot.headBranch} → ${snapshot.baseBranch}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -262,6 +286,7 @@ internal fun ForgeChangeRequestScreen(
                                 text = forgeCrStateLabel(snapshot),
                                 containerColor = stateContainer,
                                 contentColor = stateContent,
+                                modifier = Modifier.align(Alignment.CenterVertically),
                             )
                             if (snapshot != null) {
                                 if (snapshot.checksRollup != "none") {
@@ -283,6 +308,7 @@ internal fun ForgeChangeRequestScreen(
                                         } else {
                                             MaterialTheme.colorScheme.onSecondaryContainer
                                         },
+                                        modifier = Modifier.align(Alignment.CenterVertically),
                                     )
                                 }
                                 if (snapshot.reviewDecision != "none") {
@@ -294,6 +320,7 @@ internal fun ForgeChangeRequestScreen(
                                                 else -> R.string.forge_review_required
                                             },
                                         ),
+                                        modifier = Modifier.align(Alignment.CenterVertically),
                                     )
                                 }
                                 if (snapshot.mergeability == "conflicting") {
@@ -301,6 +328,7 @@ internal fun ForgeChangeRequestScreen(
                                         text = stringResource(R.string.forge_conflict),
                                         containerColor = MaterialTheme.colorScheme.errorContainer,
                                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.align(Alignment.CenterVertically),
                                     )
                                 }
                                 val selectedCommits = commits
@@ -314,13 +342,6 @@ internal fun ForgeChangeRequestScreen(
                                 onClick = { lensSheetOpen = true },
                                 label = { Text(stringResource(forgeLayerLabelKey(lens))) },
                                 trailingIcon = { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null) },
-                            )
-                        }
-                        if (viewedMarks != null && visibleFiles.isNotEmpty()) {
-                            Text(
-                                stringResource(R.string.forge_viewed_progress, viewedCount, visibleFiles.size),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         if (snapshot != null) {
@@ -370,19 +391,16 @@ internal fun ForgeChangeRequestScreen(
                                 }
                             }
                         }
-                        if (snapshot != null) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("+${snapshot.additions}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                Text("-${snapshot.deletions}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                                Text(
-                                    "${snapshot.headBranch} → ${snapshot.baseBranch}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
+                        if (diff != null) {
+                            val viewedColumn = viewedMarks != null && loadedHead != null
+                            ForgeSummaryHeader(
+                                fileCount = visibleFiles.size,
+                                additions = visibleAdditions,
+                                deletions = visibleDeletions,
+                                reviewed = if (viewedColumn) viewedCount else null,
+                                selectedCommits = commits?.let(::commitsLabel),
+                                reserveViewedColumn = viewedColumn,
+                            )
                         }
                         diff?.localAhead?.takeIf { it > 0 }?.let { ahead ->
                             Text(
