@@ -305,6 +305,24 @@ internal fun waitingForFirstResponse(running: Boolean, hasAssistant: Boolean): B
 internal fun deepDivingVisible(running: Boolean, turnStartedAtMillis: Long?): Boolean =
     running && turnStartedAtMillis != null
 
+/**
+ * Whether the transcript should show its loading skeleton instead of the list.
+ *
+ * [loading] covers a session whose snapshot has not arrived yet. A returning session can be in a
+ * second, quieter wait: the snapshot is here but nothing it holds draws a row yet — the stream
+ * opened on plugin/structural records. Rendering the list then paints a blank viewport, and the
+ * empty hero would claim the session is brand new; the skeleton is the honest answer until
+ * something is placeable. A blank session really is new, and a running turn already has its
+ * waiting row to show.
+ */
+internal fun shouldShowTranscriptSkeleton(
+    loading: Boolean,
+    conversation: ConversationSnapshot?,
+    deepDiving: Boolean,
+    rowsEmpty: Boolean,
+): Boolean = loading ||
+    (conversation?.blank == false && !deepDiving && rowsEmpty)
+
 internal fun elapsedTurnSeconds(turnStartedAtMillis: Long, nowMillis: Long): Int =
     ((nowMillis - turnStartedAtMillis).coerceAtLeast(0L) / 1000L).toInt()
 
@@ -706,7 +724,7 @@ internal fun ChatTranscript(
     val canPageState = rememberUpdatedState(canPage)
     val requestOlderPageState = rememberUpdatedState(requestOlderPage)
 
-    if (loading) {
+    if (shouldShowTranscriptSkeleton(loading, conversation, deepDiving, rows.isEmpty())) {
         TranscriptSkeleton(modifier)
         return
     }
@@ -868,7 +886,7 @@ private fun LoadOlderRow(
     }
 }
 
-/** Placeholder bubbles while a session's history loads, instead of an empty white screen. */
+/** Placeholder bubbles while a session has nothing readable to place yet, instead of a blank page. */
 @Composable
 private fun TranscriptSkeleton(modifier: Modifier = Modifier) {
     Column(

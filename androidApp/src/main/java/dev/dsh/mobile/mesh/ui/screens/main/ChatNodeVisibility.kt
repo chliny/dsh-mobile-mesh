@@ -58,15 +58,25 @@ internal fun List<ChatBlock>.displayText(previewText: String): String = this
 
 internal fun ContextMessageNode.displayText(): String = blocks.displayText(previewText)
 
+/**
+ * Turn endings the transcript draws a row for; every other reason closes a turn quietly.
+ *
+ * Kept in step with [ChatNodeItem]'s own `when`: a reason it has no row for must not count as
+ * content, or the list keeps a zero-height row (and its gap) for it.
+ */
+private val RENDERED_TURN_END_REASONS = setOf("aborted", "interrupted", "error", "max-tokens")
+
 internal fun ChatNode.rendersContent(): Boolean = when (this) {
     // Structure, not content.
     is TurnStartNode -> false
     // Rendered inside the matching call's card.
     is ToolResultNode -> false
     // Only an unclean ending says anything; a completed turn is the frame.
-    is TurnEndNode -> reasonKind != "completed"
+    is TurnEndNode -> reasonKind in RENDERED_TURN_END_REASONS
     // Bookkeeping event types are not "unknown" — they are noise between the tool calls.
-    is OtherNode -> type !in STRUCTURAL_EVENT_TYPES
+    // Client-plugin records are folded into the panel that owns them; [ChatNodeItem] prints
+    // nothing for either, so neither is visible content here.
+    is OtherNode -> type !in STRUCTURAL_EVENT_TYPES && !type.startsWith("plugin:")
 
     // Content that can still fold to nothing.
     is UserMessageNode -> blocks.any { it.kind == "image" || it.kind == "file" } || displayText().isNotBlank()

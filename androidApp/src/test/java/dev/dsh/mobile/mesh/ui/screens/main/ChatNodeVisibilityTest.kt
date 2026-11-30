@@ -49,6 +49,25 @@ class ChatNodeVisibilityTest {
         assertTrue(OtherNode(seq = 6, type = "something/new", data = JsonNull).rendersContent())
     }
 
+    /**
+     * A plugin record is bookkeeping the owning panel already shows. Counting it as content left a
+     * zero-height row — and, on a transcript whose opening snapshot held only these records, a
+     * completely blank page instead of a loading state.
+     */
+    @Test
+    fun `client-plugin records are not transcript content`() {
+        assertFalse(OtherNode(seq = 20, type = "plugin:forge/worktree", data = JsonNull).rendersContent())
+        assertFalse(OtherNode(seq = 21, type = "plugin:unknown", data = JsonNull).rendersContent())
+        assertTrue(OtherNode(seq = 22, type = "pluginless/event", data = JsonNull).rendersContent())
+    }
+
+    /** An ending reason the renderer has no row for closes a turn silently, whichever it is. */
+    @Test
+    fun `a turn ending without a drawn reason is not content`() {
+        assertFalse(TurnEndNode(seq = 23, turn = 1, reasonKind = "handoff").rendersContent())
+        assertTrue(TurnEndNode(seq = 24, turn = 1, reasonKind = "max-tokens").rendersContent())
+    }
+
     @Test
     fun `job lifecycle events do not flood transcript while unrelated events remain visible`() {
         val nodes = listOf(
