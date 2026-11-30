@@ -134,7 +134,8 @@
     <string name="chatlist_new_workspace">新建工作区</string>
     <string name="chatlist_workspace_name">工作区名称</string>
     <string name="chatlist_workspace_path">文件夹路径</string>
-    <string name="chatlist_workspace_search">搜索文件夹</string>
+    <string name="chatlist_workspace_search">搜索文件夹或输入路径</string>
+    <string name="chatlist_workspace_path_hint">此处无法打开相对路径，请输入绝对路径或以 ~/ 开头的路径。</string>
     <string name="chatlist_session_rename">重命名会话</string>
     <string name="chatlist_session_fork">分叉会话</string>
     <string name="chatlist_session_archive">归档会话</string>

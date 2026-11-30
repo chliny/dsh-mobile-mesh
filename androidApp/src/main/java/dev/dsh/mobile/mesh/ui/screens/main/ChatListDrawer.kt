@@ -71,6 +71,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,6 +98,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dsh.mobile.mesh.R
 import dev.dsh.mobile.mesh.connection.ConnectionPhase
+import dev.dsh.mobile.mesh.core.wire.RpcResult
 import dev.dsh.mobile.mesh.core.wire.dto.DirectoryListing
 import dev.dsh.mobile.mesh.core.wire.dto.ForgeChangeRequestListState
 import dev.dsh.mobile.mesh.data.SessionRow
@@ -784,6 +786,7 @@ fun ChatListDrawer(
 
     if (newWorkspaceOpen) {
         NewWorkspaceDialog(
+            homeCwd = hostInfo?.home,
             onDismiss = { newWorkspaceOpen = false },
             onCreate = { path ->
                 scope.launch {
@@ -1656,29 +1659,56 @@ private fun NewSessionDialog(
 }
 
 @Composable
-private fun NewWorkspaceDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit) {
+private fun NewWorkspaceDialog(
+    homeCwd: String?,
+    onDismiss: () -> Unit,
+    onCreate: (String) -> Unit,
+) {
     val store = rememberSessionStore()
     val scope = rememberCoroutineScope()
+    val notConnected = stringResource(R.string.err_not_connected)
     var listing by remember { mutableStateOf<DirectoryListing?>(null) }
     var selectedPath by remember { mutableStateOf<String?>(null) }
     var search by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    // The query whose resolved directory is listed: the field then names that directory instead of
+    // filtering its children, until the operator edits it again.
+    var resolvedQuery by remember { mutableStateOf<String?>(null) }
+    var requestSeq by remember { mutableIntStateOf(0) }
 
-    fun load(path: String? = null) {
+    fun load(path: String? = null, fromQuery: String? = null) {
+        val seq = ++requestSeq
         loading = true
+        loadError = null
         scope.launch {
-            listing = store.listDirectory(path)
-            selectedPath = path ?: listing?.path
+            val result = store.listDirectory(path)
+            if (seq != requestSeq) return@launch
+            when {
+                result == null -> loadError = notConnected
+                result is RpcResult.Ok -> {
+                    listing = result.value
+                    selectedPath = result.value.path
+                    resolvedQuery = fromQuery
+                }
+                result is RpcResult.Err -> loadError = result.error.message
+            }
             loading = false
         }
     }
     LaunchedEffect(Unit) { load() }
 
-    val current = listing
-    val query = search.trim().lowercase()
-    val entries = current?.entries.orEmpty().filter {
-        query.isBlank() || it.name.lowercase().contains(query) || it.path.lowercase().contains(query)
+    val home = homeCwd ?: listing?.home
+    val queryState = remember(search, home) { classifyWorkspaceDirectoryQuery(search, home) }
+    // A typed directory path resolves after the pause; a plain search filters locally.
+    LaunchedEffect(queryState) {
+        val path = (queryState as? WorkspaceDirectoryQuery.Path) ?: return@LaunchedEffect
+        delay(WORKSPACE_PATH_RESOLVE_DELAY_MS)
+        load(path.path, fromQuery = path.query)
     }
+
+    val current = listing
+    val entries = filterWorkspaceDirectoryEntries(current?.entries.orEmpty(), search, resolvedQuery)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1687,12 +1717,32 @@ private fun NewWorkspaceDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.small)) {
                 OutlinedTextField(
                     value = search,
-                    onValueChange = { search = it },
+                    onValueChange = {
+                        search = it
+                        // A failure describes the superseded text; editing starts a fresh attempt.
+                        loadError = null
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text(stringResource(R.string.chatlist_workspace_search)) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
                 )
+                if (loadError == null && queryState is WorkspaceDirectoryQuery.UnresolvedPath) {
+                    Text(
+                        stringResource(R.string.chatlist_workspace_path_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                loadError?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 current?.let { directory ->
                     Text(
                         text = selectedPath ?: directory.path,
@@ -1708,7 +1758,11 @@ private fun NewWorkspaceDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit
                     ) {
                         directory.crumbs.forEach { crumb ->
                             AssistChip(
-                                onClick = { selectedPath = crumb.path; load(crumb.path) },
+                                onClick = {
+                                    resolvedQuery = null
+                                    search = ""
+                                    load(crumb.path)
+                                },
                                 label = { Text(crumb.name, maxLines = 1) },
                             )
                         }
@@ -1722,6 +1776,7 @@ private fun NewWorkspaceDialog(onDismiss: () -> Unit, onCreate: (String) -> Unit
                                     .clickable(onClick = {
                                         selectedPath = entry.path
                                         search = ""
+                                        resolvedQuery = null
                                         load(entry.path)
                                     }),
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),

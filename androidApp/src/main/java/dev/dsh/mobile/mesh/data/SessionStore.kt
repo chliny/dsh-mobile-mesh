@@ -4170,16 +4170,12 @@ class SessionStore @Inject constructor(
         }
     }
 
-    suspend fun listDirectory(path: String? = null): DirectoryListing? {
-        val api = apiOrNull() ?: return null
-        return when (val result = api.hostListDirectory(path)) {
-            is RpcResult.Ok -> result.value
-            is RpcResult.Err -> {
-                setConnectionError(result.error.message)
-                null
-            }
-        }
-    }
+    /**
+     * `directoryPicker/list` for the workspace picker. Failures stay with the caller: a mistyped
+     * folder path is an inline picker error, not a session-wide connection banner.
+     */
+    suspend fun listDirectory(path: String? = null): RpcResult<DirectoryListing>? =
+        apiOrNull()?.hostListDirectory(path)
 
     suspend fun createWorkspace(path: String): Boolean {
         val api = apiOrNull() ?: return false

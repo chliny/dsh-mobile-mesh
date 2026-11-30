@@ -172,7 +172,8 @@
     <string name="chatlist_new_workspace">New workspace</string>
     <string name="chatlist_workspace_name">Workspace name</string>
     <string name="chatlist_workspace_path">Folder path</string>
-    <string name="chatlist_workspace_search">Search folders</string>
+    <string name="chatlist_workspace_search">Search folders or type a path</string>
+    <string name="chatlist_workspace_path_hint">Relative paths can\'t be opened here — enter an absolute path or a path starting with ~/.</string>
     <string name="chatlist_session_rename">Rename session</string>
     <string name="chatlist_session_fork">Fork session</string>
     <string name="chatlist_session_archive">Archive session</string>
