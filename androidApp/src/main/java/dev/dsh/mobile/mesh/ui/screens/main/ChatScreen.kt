@@ -57,6 +57,7 @@ import dev.dsh.mobile.mesh.data.DirectoryLevel
 import dev.dsh.mobile.mesh.data.SessionStore
 import dev.dsh.mobile.mesh.ui.screens.main.PendingAttachment
 import dev.dsh.mobile.mesh.ui.components.ApprovalPanel
+import dev.dsh.mobile.mesh.ui.components.startedStates
 import dev.dsh.mobile.mesh.ui.components.ConnectionBanner
 import dev.dsh.mobile.mesh.ui.components.AppToastHost
 import dev.dsh.mobile.mesh.ui.components.PlanReviewPanel
@@ -635,6 +636,7 @@ internal fun ChatScreen(
                 cwd = workingDirectory,
                 presentation = transcriptPresentation,
                 toolResultsByCallId = toolResults,
+                connectionPhase = connectionPhase,
                 onOpenSubagent = onOpenSubagent,
                 onBranchFrom = { seq ->
                     scope.launch {

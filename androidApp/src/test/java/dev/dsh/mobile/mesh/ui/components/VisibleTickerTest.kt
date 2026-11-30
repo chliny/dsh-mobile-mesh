@@ -1,4 +1,4 @@
-package dev.dsh.mobile.mesh.ui.screens.main
+package dev.dsh.mobile.mesh.ui.components
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow

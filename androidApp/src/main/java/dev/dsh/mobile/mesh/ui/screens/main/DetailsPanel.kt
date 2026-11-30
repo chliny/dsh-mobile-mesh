@@ -76,6 +76,8 @@ import dev.dsh.mobile.mesh.core.wire.dto.agentTeamView
 import dev.dsh.mobile.mesh.data.SessionRow
 import dev.dsh.mobile.mesh.ui.components.ContextMeterDetail
 import dev.dsh.mobile.mesh.ui.components.AppToastHost
+import dev.dsh.mobile.mesh.ui.components.startedStates
+import dev.dsh.mobile.mesh.ui.components.tickWhileVisible
 import dev.dsh.mobile.mesh.ui.components.StateDot
 import dev.dsh.mobile.mesh.ui.components.StateDotState
 import dev.dsh.mobile.mesh.ui.components.StatusBadge

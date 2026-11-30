@@ -38,7 +38,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -77,13 +76,15 @@ import dev.dsh.mobile.mesh.ui.components.StatusBadge
 import dev.dsh.mobile.mesh.ui.theme.statusColors
 import dev.dsh.mobile.mesh.ui.components.FeatherIcons
 import dev.dsh.mobile.mesh.ui.components.hasThinkingContent
+import dev.dsh.mobile.mesh.connection.ConnectionPhase
 import dev.dsh.mobile.mesh.ui.components.MarkdownText
+import dev.dsh.mobile.mesh.ui.components.startedStates
+import dev.dsh.mobile.mesh.ui.components.tickWhileVisible
 import dev.dsh.mobile.mesh.ui.components.StateDot
 import dev.dsh.mobile.mesh.ui.components.StateDotState
 import dev.dsh.mobile.mesh.ui.components.ThinkingRow
 import dev.dsh.mobile.mesh.ui.components.ToolCard
 import dev.dsh.mobile.mesh.ui.components.UserBubble
-import dev.dsh.mobile.mesh.ui.rememberConnectionManager
 import dev.dsh.mobile.mesh.ui.rememberWorkspaceFilesStore
 import dev.dsh.mobile.mesh.ui.theme.DsAnimations
 import kotlinx.serialization.json.JsonArray
@@ -179,6 +180,14 @@ internal data class ChatNodeContext(
      * and tests that construct a context directly keep the scan through null.
      */
     val toolResultsByCallId: Map<String, ToolResultNode>? = null,
+    /**
+     * The connection phase the transcript is rendered under.
+     *
+     * Every assistant message used to subscribe to `ConnectionManager.state` just to key its
+     * image resolver. The page already collects the phase, so one value is passed down instead
+     * of one subscription per visible message.
+     */
+    val connectionPhase: ConnectionPhase = ConnectionPhase.DISCONNECTED,
 ) {
     /**
      * One disclosure row's open/closed flag.
@@ -524,8 +533,7 @@ private fun WaitingForModel(context: ChatNodeContext) {
 @Composable
 private fun AssistantMessage(node: AssistantMessageNode, context: ChatNodeContext) {
     val workspaceFiles = rememberWorkspaceFilesStore()
-    val connectionPhase by rememberConnectionManager().state.collectAsStateWithLifecycle()
-    val imageResolver: suspend (String) -> String? = remember(workspaceFiles, context.sessionId, context.cwd, connectionPhase.phase) {
+    val imageResolver: suspend (String) -> String? = remember(workspaceFiles, context.sessionId, context.cwd, context.connectionPhase) {
         // The Host resolves relative transcript images against this Session's file root; the
         // absolute form lets its `/api/file` route serve them the way the web client does.
         { source -> context.sessionId?.let { resolveMarkdownImage(source, null, workspaceFiles, it, workspaceRoot = context.cwd) } }

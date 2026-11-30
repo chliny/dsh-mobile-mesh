@@ -1,10 +1,13 @@
 package dev.dsh.mobile.mesh.ui.components
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.MaterialTheme
 import dev.dsh.mobile.mesh.ui.theme.statusColors
@@ -13,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -44,31 +46,25 @@ fun StateDot(
         StateDotState.Error -> MaterialTheme.colorScheme.error
     }
     if (state == StateDotState.Running) {
-        val transition = rememberInfiniteTransition(label = "stateDot")
-        val chase by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 9f,
-            animationSpec = infiniteRepeatable(
-                animation = keyframes {
-                    durationMillis = 9000
-                    0f at 0
-                    1f at 1000
-                    2f at 2000
-                    3f at 3000
-                    4f at 4000
-                    5f at 5000
-                    6f at 6000
-                    7f at 7000
-                    8f at 8000
-                    9f at 9000
-                },
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "chase",
-        )
+        // The chase visually steps once per second; a 60fps transition for that repainted the dot
+        // on every frame. The lifecycle gate keeps the one-second clock quiet while the screen is
+        // stopped, so a backgrounded list does not wake up for a dot nobody can see.
+        var step by remember(state) { mutableIntStateOf(0) }
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(state, lifecycle) {
+            if (state != StateDotState.Running) return@LaunchedEffect
+            lifecycle.startedStates().collectLatest { started ->
+                if (started) {
+                    while (true) {
+                        delay(1_000L)
+                        step = (step + 1) % 9
+                    }
+                }
+            }
+        }
         Canvas(modifier = Modifier.size(size)) {
             drawHalo(color)
-            drawPixelChase(color, chase.toInt().coerceIn(0, 8))
+            drawPixelChase(color, step)
         }
     } else {
         Canvas(modifier = Modifier.size(size)) {

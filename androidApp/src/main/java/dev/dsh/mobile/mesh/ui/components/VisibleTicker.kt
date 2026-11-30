@@ -1,4 +1,4 @@
-package dev.dsh.mobile.mesh.ui.screens.main
+package dev.dsh.mobile.mesh.ui.components
 
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.delay

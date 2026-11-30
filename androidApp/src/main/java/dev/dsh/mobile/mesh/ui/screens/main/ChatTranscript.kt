@@ -58,6 +58,8 @@ import dev.dsh.mobile.mesh.core.session.ChatNode
 import dev.dsh.mobile.mesh.core.session.ConversationSnapshot
 import dev.dsh.mobile.mesh.data.TranscriptPresentation
 import dev.dsh.mobile.mesh.ui.components.EmptyHero
+import dev.dsh.mobile.mesh.ui.components.startedStates
+import dev.dsh.mobile.mesh.ui.components.tickWhileVisible
 import dev.dsh.mobile.mesh.ui.components.skeleton
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
