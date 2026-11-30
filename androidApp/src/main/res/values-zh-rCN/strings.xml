@@ -71,7 +71,6 @@
     <string name="connect_auto_title">自动连接</string>
     <string name="connect_auto_last">重新连接上次使用的 Harness</string>
     <string name="connect_auto_lan">在 Wi-Fi 上自动连接发现到的 Harness</string>
-    <string name="connect_auto_loopback">自动连接本设备上的 Harness</string>
     <string name="connect_security_banner">警告：该 Harness 没有身份验证。请只连接到可信网络。</string>
     <string name="connect_failed">无法连接 %1$s:%2$s 上的 Harness</string>
     <string name="connect_failed_fence">请使用电脑的 IP 地址而不是主机名进行连接，或使用 --trusted-host 启动 harness。</string>

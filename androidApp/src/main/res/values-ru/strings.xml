@@ -54,7 +54,6 @@
     <string name="connect_auto_title">Автоподключение</string>
     <string name="connect_auto_last">Переподключаться к последнему использованному Harness</string>
     <string name="connect_auto_lan">Автоподключение к обнаруженному Harness по Wi-Fi</string>
-    <string name="connect_auto_loopback">Автоподключение к Harness на этом устройстве</string>
     <string name="connect_security_banner">Предупреждение: у Harness нет аутентификации. Подключайтесь только к сетям, которым доверяете.</string>
     <string name="connect_failed">Не удалось связаться с Harness по адресу %1$s:%2$s</string>
     <string name="connect_failed_fence">Подключайтесь по IP-адресу компьютера, а не по имени, либо запустите harness с --trusted-host.</string>

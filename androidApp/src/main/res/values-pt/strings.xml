@@ -54,7 +54,6 @@
     <string name="connect_auto_title">Conexão automática</string>
     <string name="connect_auto_last">Reconectar ao último Harness usado</string>
     <string name="connect_auto_lan">Conectar automaticamente ao Harness descoberto no Wi-Fi</string>
-    <string name="connect_auto_loopback">Conectar automaticamente ao Harness deste dispositivo</string>
     <string name="connect_security_banner">Aviso: o Harness não tem autenticação. Conecte-se apenas a redes confiáveis.</string>
     <string name="connect_failed">Não foi possível alcançar um Harness em %1$s:%2$s</string>
     <string name="connect_failed_fence">Conecte-se usando o endereço IP do computador em vez do nome, ou inicie o harness com --trusted-host.</string>

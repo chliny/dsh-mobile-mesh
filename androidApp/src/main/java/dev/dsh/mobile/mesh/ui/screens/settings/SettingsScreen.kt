@@ -261,10 +261,6 @@ fun SettingsScreen(
                         settings.autoConnectLast,
                     ) { viewModel.set { it.copy(autoConnectLast = !it.autoConnectLast) } }
                     ToggleRow(
-                        stringResource(R.string.connect_auto_loopback),
-                        settings.autoConnectLoopback,
-                    ) { viewModel.set { it.copy(autoConnectLoopback = !it.autoConnectLoopback) } }
-                    ToggleRow(
                         stringResource(R.string.connect_auto_lan),
                         settings.autoConnectLan,
                     ) { viewModel.set { it.copy(autoConnectLan = !it.autoConnectLan) } }

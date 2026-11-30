@@ -110,7 +110,6 @@ data class ConnectUiState(
     val signInError: SignInError? = null,
     val autoConnectLast: Boolean = true,
     val autoConnectLan: Boolean = false,
-    val autoConnectLoopback: Boolean = true,
     val showAdvanced: Boolean = false,
 ) {
     /**
@@ -316,7 +315,6 @@ class ConnectViewModel @Inject constructor(
                 it.copy(
                     autoConnectLast = settings.autoConnectLast,
                     autoConnectLan = settings.autoConnectLan,
-                    autoConnectLoopback = settings.autoConnectLoopback,
                 )
             }
             hostsStore.hosts.collect { hosts ->
@@ -377,8 +375,12 @@ class ConnectViewModel @Inject constructor(
         viewModelScope.launch { probeRemembered() }
     }
 
-    /** Reconnect only the host explicitly marked active by the last successful connection. */
+    /**
+     * Reconnect only the host explicitly marked active by the last successful connection,
+     * and only while the user has automatic reconnection enabled.
+     */
     private suspend fun restoreActiveConnection() {
+        if (!hostsStore.settingsOnce().autoConnectLast) return
         val activeId = hostsStore.activeConnectionId() ?: return
         val host = hostsStore.hosts.first().firstOrNull { it.id == activeId } ?: run {
             hostsStore.setActiveConnectionId(null)
@@ -435,21 +437,6 @@ class ConnectViewModel @Inject constructor(
                 )
                 connectTo(config)
                 return
-            }
-        }
-        // 3. Same-device loopback.
-        if (settings.autoConnectLoopback) {
-            val outcome = discoveryEngine.probeOutcome(LOOPBACK, DEFAULT_PORT)
-            if (outcome is ProbeOutcome.Reachable) {
-                val config = hostsStore.rememberHost(
-                    name = hostLabel(LOOPBACK),
-                    host = LOOPBACK,
-                    port = DEFAULT_PORT,
-                    isLoopback = true,
-                    description = outcome.description,
-                    sshEnabled = false,
-                )
-                connectTo(config)
             }
         }
     }
@@ -980,7 +967,7 @@ class ConnectViewModel @Inject constructor(
                 when (key) {
                     "last" -> current.copy(autoConnectLast = value)
                     "lan" -> current.copy(autoConnectLan = value)
-                    else -> current.copy(autoConnectLoopback = value)
+                    else -> current
                 }
             }
             refreshSettings()
@@ -993,7 +980,6 @@ class ConnectViewModel @Inject constructor(
             it.copy(
                 autoConnectLast = settings.autoConnectLast,
                 autoConnectLan = settings.autoConnectLan,
-                autoConnectLoopback = settings.autoConnectLoopback,
             )
         }
     }
@@ -1013,6 +999,5 @@ class ConnectViewModel @Inject constructor(
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"
-        const val DEFAULT_PORT = 3080
     }
 }

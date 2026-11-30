@@ -35,7 +35,6 @@ class HostsStore @Inject constructor(
     private object Keys {
         val AUTO_LAST = booleanPreferencesKey("auto_last")
         val AUTO_LAN = booleanPreferencesKey("auto_lan")
-        val AUTO_LOOPBACK = booleanPreferencesKey("auto_loopback")
         val BACKGROUND = booleanPreferencesKey("background")
         val NOTIFY_TURN = booleanPreferencesKey("notify_turn")
         val NOTIFY_SUBAGENT = booleanPreferencesKey("notify_subagent")
@@ -198,7 +197,6 @@ class HostsStore @Inject constructor(
             val next = transform(settingsFrom(prefs))
             prefs[Keys.AUTO_LAST] = next.autoConnectLast
             prefs[Keys.AUTO_LAN] = next.autoConnectLan
-            prefs[Keys.AUTO_LOOPBACK] = next.autoConnectLoopback
             prefs[Keys.BACKGROUND] = next.keepConnectedInBackground
             prefs[Keys.NOTIFY_TURN] = next.notifyTurnComplete
             prefs[Keys.NOTIFY_SUBAGENT] = next.notifySubagentComplete
@@ -224,7 +222,6 @@ class HostsStore @Inject constructor(
         return AppSettings(
             autoConnectLast = prefs[Keys.AUTO_LAST] ?: true,
             autoConnectLan = prefs[Keys.AUTO_LAN] ?: false,
-            autoConnectLoopback = prefs[Keys.AUTO_LOOPBACK] ?: true,
             keepConnectedInBackground = prefs[Keys.BACKGROUND] ?: false,
             notifyTurnComplete = prefs[Keys.NOTIFY_TURN] ?: true,
             notifySubagentComplete = prefs[Keys.NOTIFY_SUBAGENT] ?: false,

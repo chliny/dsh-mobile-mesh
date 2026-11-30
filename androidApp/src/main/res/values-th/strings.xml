@@ -54,7 +54,6 @@
     <string name="connect_auto_title">เชื่อมต่ออัตโนมัติ</string>
     <string name="connect_auto_last">เชื่อมต่อใหม่กับ Harness ที่ใช้ล่าสุด</string>
     <string name="connect_auto_lan">เชื่อมต่ออัตโนมัติกับ Harness ที่พบผ่าน Wi-Fi</string>
-    <string name="connect_auto_loopback">เชื่อมต่ออัตโนมัติกับ Harness บนอุปกรณ์นี้</string>
     <string name="connect_security_banner">คำเตือน: Harness ไม่มีการตรวจสอบสิทธิ์ โปรดเชื่อมต่อกับเครือข่ายที่คุณเชื่อถือเท่านั้น</string>
     <string name="connect_failed">ไม่สามารถเชื่อมต่อกับ Harness ที่ %1$s:%2$s ได้</string>
     <string name="connect_failed_fence">เชื่อมต่อด้วยที่อยู่ IP ของคอมพิวเตอร์แทนชื่อ หรือเริ่ม harness ด้วย --trusted-host</string>

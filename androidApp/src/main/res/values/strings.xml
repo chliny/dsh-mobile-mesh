@@ -105,7 +105,6 @@
     <string name="connect_auto_title">Auto-connect</string>
     <string name="connect_auto_last">Reconnect to last used harness</string>
     <string name="connect_auto_lan">Auto-connect to discovered harness on Wi-Fi</string>
-    <string name="connect_auto_loopback">Auto-connect to harness on this device</string>
     <string name="connect_security_banner">Warning: this connection is not encrypted. Only connect to networks you trust.</string>
     <string name="connect_failed">Could not reach a harness at %1$s:%2$s</string>
     <string name="connect_fail_ssh_credentials_title">SSH login details are missing for %1$s</string>

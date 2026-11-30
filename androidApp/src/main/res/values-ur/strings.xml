@@ -54,7 +54,6 @@
     <string name="connect_auto_title">خودکار کنکشن</string>
     <string name="connect_auto_last">آخری استعمال شدہ Harness سے دوبارہ منسلک ہوں</string>
     <string name="connect_auto_lan">Wi-Fi پر دریافت شدہ Harness سے خودکار طور پر منسلک ہوں</string>
-    <string name="connect_auto_loopback">اس ڈیوائس پر موجود Harness سے خودکار طور پر منسلک ہوں</string>
     <string name="connect_security_banner">انتباہ: Harness میں کوئی تصدیق نہیں ہے۔ صرف ان نیٹ ورکس سے منسلک ہوں جن پر آپ اعتماد کرتے ہیں۔</string>
     <string name="connect_failed">%1$s:%2$s پر کسی Harness تک رسائی ممکن نہیں ہو سکی</string>
     <string name="connect_failed_fence">نام کے بجائے کمپیوٹر کے IP پتے سے جڑیں، یا harness کو --trusted-host کے ساتھ چلائیں۔</string>

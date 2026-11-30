@@ -54,7 +54,6 @@
     <string name="connect_auto_title">الاتصال التلقائي</string>
     <string name="connect_auto_last">إعادة الاتصال بآخر Harness مستخدم</string>
     <string name="connect_auto_lan">الاتصال تلقائيًا بـ Harness المكتشف عبر Wi-Fi</string>
-    <string name="connect_auto_loopback">الاتصال تلقائيًا بـ Harness على هذا الجهاز</string>
     <string name="connect_security_banner">تحذير: لا يمتلك Harness أي نظام مصادقة. اتصل فقط بالشبكات التي تثق بها.</string>
     <string name="connect_failed">تعذر الوصول إلى Harness على %1$s:%2$s</string>
     <string name="connect_failed_fence">اتصل باستخدام عنوان IP للكمبيوتر بدلًا من اسمه، أو شغّل الـ harness مع --trusted-host.</string>

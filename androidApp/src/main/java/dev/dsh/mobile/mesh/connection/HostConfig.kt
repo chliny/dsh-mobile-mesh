@@ -129,7 +129,6 @@ data class DiscoveredHost(
 data class AppSettings(
     val autoConnectLast: Boolean = true,
     val autoConnectLan: Boolean = false,
-    val autoConnectLoopback: Boolean = true,
     val keepConnectedInBackground: Boolean = false,
     val notifyTurnComplete: Boolean = true,
     /**
