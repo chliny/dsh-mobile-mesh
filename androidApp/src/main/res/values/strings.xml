@@ -1077,4 +1077,5 @@
     <string name="chatlist_worktree">Worktree: %1$s</string>
     <string name="chatlist_change_request">Change request #%1$d: %2$s</string>
     <string name="chatlist_change_request_pending">Change request</string>
+    <string name="chatlist_scheduled_tasks">Automation tasks: %1$d</string>
 </resources>

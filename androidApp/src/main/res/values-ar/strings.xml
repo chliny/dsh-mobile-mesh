@@ -997,4 +997,5 @@
     <string name="chatlist_worktree">شجرة العمل: %1$s</string>
     <string name="chatlist_change_request">طلب التغيير #%1$d: %2$s</string>
     <string name="chatlist_change_request_pending">طلب تغيير</string>
+    <string name="chatlist_scheduled_tasks">المهام الآلية: %1$d</string>
 </resources>

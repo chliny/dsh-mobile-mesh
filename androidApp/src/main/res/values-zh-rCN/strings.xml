@@ -1060,4 +1060,5 @@
     <string name="chatlist_worktree">工作树：%1$s</string>
     <string name="chatlist_change_request">变更请求 #%1$d：%2$s</string>
     <string name="chatlist_change_request_pending">变更请求</string>
+    <string name="chatlist_scheduled_tasks">自动化任务：%1$d</string>
 </resources>

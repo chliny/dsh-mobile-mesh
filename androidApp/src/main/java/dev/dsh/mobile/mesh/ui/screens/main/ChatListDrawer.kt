@@ -255,6 +255,7 @@ fun ChatListDrawer(
     val archivedIds by store.archivedSessionIds.collectAsStateWithLifecycle()
     val pinnedIds by store.pinnedSessionIds.collectAsStateWithLifecycle()
     val pinAvailable by store.pinAvailable.collectAsStateWithLifecycle()
+    val scheduledTaskCounts by store.scheduledTaskCounts.collectAsStateWithLifecycle()
     val searchResults by store.searchResults.collectAsStateWithLifecycle()
     val searchHasMore by store.searchHasMore.collectAsStateWithLifecycle()
     val contentSearchAvailable by store.contentSearchAvailable.collectAsStateWithLifecycle()
@@ -588,6 +589,7 @@ fun ChatListDrawer(
                             childrenExpanded = isChildExpanded(session.sessionId),
                             onToggleChildren = { toggleChildren(session.sessionId) },
                             changeRequestStates = forgeStates,
+                            scheduledTaskCount = scheduledTaskCounts[session.sessionId] ?: 0,
                         )
                     }
                 }
@@ -651,6 +653,7 @@ fun ChatListDrawer(
                                     pinAvailable = pinAvailable,
                                     onToggleChildren = { toggleChildren(session.sessionId) },
                                     changeRequestStates = forgeStates,
+                                    scheduledTaskCount = scheduledTaskCounts[session.sessionId] ?: 0,
                                 )
                             }
                         }
@@ -690,6 +693,7 @@ fun ChatListDrawer(
                                 pinAvailable = pinAvailable,
                                 onToggleChildren = { toggleChildren(session.sessionId) },
                                 changeRequestStates = forgeStates,
+                                scheduledTaskCount = scheduledTaskCounts[session.sessionId] ?: 0,
                             )
                         }
                     }
@@ -736,6 +740,7 @@ fun ChatListDrawer(
                                     SessionRowItem(
                                         session, false, store, scope, onClose,
                                         isArchived = true, changeRequestStates = forgeStates,
+                                        scheduledTaskCount = scheduledTaskCounts[session.sessionId] ?: 0,
                                     )
                                 }
                             }
@@ -1324,6 +1329,10 @@ private fun forgeChangeRequestStateLabel(state: ForgeChangeRequestListState): St
  * disclosure chevron that opens them in place. Subagents used to be dumped into one flat
  * "Subagents" heading per workspace, which said nothing about which run produced which — with a
  * dozen of them from three sessions it was a wall of near-identical rows.
+ *
+ * [scheduledTaskCount] adds the clock the Web sidebar uses for a Session the Host delivers
+ * automation tasks into; it sits in the trailing glyph cluster with the worktree and change-request
+ * marks rather than replacing the state dot, which keeps saying whether the Session is running.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1340,6 +1349,8 @@ private fun SessionRowItem(
     isArchived: Boolean = false,
     isPinned: Boolean = false,
     pinAvailable: Boolean = false,
+    /** Enabled automation tasks delivering into this Session; 0 hides the row's clock mark. */
+    scheduledTaskCount: Int = 0,
     changeRequestStates: Map<String, ForgeChangeRequestListState> = emptyMap(),
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -1433,6 +1444,17 @@ private fun SessionRowItem(
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.xsmall),
             ) {
                 SessionForgeIcons(session, changeRequestStates)
+                // A Session the Host still delivers automation tasks into shows the Web sidebar's
+                // clock. It is informational like the Forge glyphs beside it: the Schedule screen
+                // owns every task verb, so the mark has no press of its own.
+                if (scheduledTaskCount > 0) {
+                    Icon(
+                        FeatherIcons.Clock,
+                        contentDescription = stringResource(R.string.chatlist_scheduled_tasks, scheduledTaskCount),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
                 if (session.pendingInteraction != null) {
                     StatusBadge(
                         stringResource(R.string.chatlist_needs_action),

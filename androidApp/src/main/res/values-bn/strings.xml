@@ -988,4 +988,5 @@
     <string name="chatlist_worktree">ওয়ার্কট্রি: %1$s</string>
     <string name="chatlist_change_request">পরিবর্তন অনুরোধ #%1$d: %2$s</string>
     <string name="chatlist_change_request_pending">পরিবর্তন অনুরোধ</string>
+    <string name="chatlist_scheduled_tasks">স্বয়ংক্রিয় কাজ: %1$d</string>
 </resources>

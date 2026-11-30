@@ -14,10 +14,10 @@ import androidx.compose.ui.unit.dp
  *
  * Feather (https://feathericons.com, MIT © Cole Bemis) — see `THIRD_PARTY_NOTICES.md`. The set is
  * inlined rather than pulled in as a dependency for the same reason the harness ships its own
- * `ic_ds_*` icons inline: fifteen glyphs is not worth a library, and the ones that matter here have
- * to sit on the same 24-unit grid with the same 2-unit round-capped stroke as the desktop UI they
- * mirror. Material's own icons are a different drawing language (filled, 20-unit optical sizing) and
- * mixing the two in one row reads as a mistake.
+ * `ic_ds_*` icons inline: this handful of glyphs is not worth a library, and the ones that matter
+ * here have to sit on the same 24-unit grid with the same 2-unit round-capped stroke as the desktop
+ * UI they mirror. Material's own icons are a different drawing language (filled, 20-unit optical
+ * sizing) and mixing the two in one row reads as a mistake.
  *
  * Every glyph is stroke-only and drawn in black, so `Icon`'s tint colours it.
  */
@@ -132,6 +132,14 @@ internal object FeatherIcons {
             arcToRelative(2f, 2f, 0f, isMoreThanHalf = false, isPositiveArc = true, 2f, 2f)
             lineTo(18f, 15f)
             moveTo(6f, 9f); lineTo(6f, 21f)
+        }
+    }
+
+    /** `clock` — the session-list mark for Sessions with enabled automation tasks. */
+    val Clock: ImageVector by lazy {
+        feather("Clock") {
+            circle(12f, 12f, 10f)
+            moveTo(12f, 6f); lineTo(12f, 12f); lineTo(16f, 14f)
         }
     }
 

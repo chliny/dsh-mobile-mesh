@@ -5,6 +5,7 @@ import android.util.Log
 import dev.dsh.mobile.mesh.connection.ConnectionManager
 import dev.dsh.mobile.mesh.connection.ConnectionPhase
 import dev.dsh.mobile.mesh.connection.missingUnaryRemoteEndpoint
+import dev.dsh.mobile.mesh.core.schedule.enabledTaskCountsByDeliverySession
 import dev.dsh.mobile.mesh.core.session.AssistantLiveState
 import dev.dsh.mobile.mesh.core.session.ChatBlock
 import dev.dsh.mobile.mesh.core.session.ConversationSnapshot
@@ -456,6 +457,9 @@ class SessionStore @Inject constructor(
     // A notification is only an invalidation hint; the screen always rereads the Host catalog.
     val scheduleRevision = MutableStateFlow(0L)
 
+    /** Coalesces Host catalog reads for the session-list clock marks; see [observeScheduledTaskMarks]. */
+    private val scheduleMarksTicks = Channel<Unit>(Channel.CONFLATED)
+
     // ------------------------------------------------------------------ public StateFlows
     private val _sessions = MutableStateFlow<List<SessionRow>>(emptyList())
     val sessions: StateFlow<List<SessionRow>> = _sessions.asStateFlow()
@@ -481,6 +485,16 @@ class SessionStore @Inject constructor(
     val pinnedSessionIds: StateFlow<List<String>> = _pinnedSessionIds.asStateFlow()
     private val _pinAvailable = MutableStateFlow(false)
     val pinAvailable: StateFlow<Boolean> = _pinAvailable.asStateFlow()
+
+    /**
+     * Enabled automation tasks per Session they deliver into, keyed by Session id.
+     *
+     * One Host catalog read answers every row, so this is the only per-Session fact the clock mark
+     * needs. A Session absent from the map has no live task; the marks stay as last read while a
+     * refresh fails or the connection is re-established.
+     */
+    private val _scheduledTaskCounts = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val scheduledTaskCounts: StateFlow<Map<String, Int>> = _scheduledTaskCounts.asStateFlow()
 
     private val _currentSessionId = MutableStateFlow<String?>(null)
     val currentSessionId: StateFlow<String?> = _currentSessionId.asStateFlow()
@@ -882,6 +896,7 @@ class SessionStore @Inject constructor(
         observeEvents()
         observePermissionSettlement()
         observeRebuildTicks()
+        observeScheduledTaskMarks()
         // SessionStore can be created after the Activity has already connected. In that case the
         // StateFlow collector sees no transition and the control baseline would never be opened,
         // leaving queues created by another client invisible until a reconnect.
@@ -935,6 +950,52 @@ class SessionStore @Inject constructor(
             for (tick in rebuildTicks) {
                 synchronized(lock) { rebuildCurrentLocked() }
                 delay(REBUILD_INTERVAL_MS)
+            }
+        }
+    }
+
+    /**
+     * Keeps [scheduledTaskCounts] in step with the Host's task catalog.
+     *
+     * A catalog read is one Host-wide request, so the tick channel is conflated: a burst of
+     * `schedule/changed` notifications costs one read, and the read that lands last is the one
+     * published because this worker is the only caller. A read that crosses a generation boundary
+     * is dropped instead of publishing another Host's tasks.
+     */
+    private fun observeScheduledTaskMarks() {
+        scope.launch {
+            for (tick in scheduleMarksTicks) refreshScheduledTaskMarks()
+        }
+    }
+
+    /** Ask the mark worker for a fresh catalog read; coalesced with any other pending request. */
+    private fun requestScheduledTaskMarks() {
+        scheduleMarksTicks.trySend(Unit)
+    }
+
+    /**
+     * Re-read the Host task catalog behind the session-list clock marks.
+     *
+     * A Host without the schedule Remote answers `capability-unavailable`, which means there is
+     * nothing to mark rather than that the connection failed. Any other refusal keeps the last
+     * successful read, so a transient failure does not make the marks blink.
+     */
+    private suspend fun refreshScheduledTaskMarks() {
+        val generation = connectionManager.generation ?: return
+        val api = connectionManager.connectedApi ?: return
+        val result = try {
+            api.scheduleCatalog()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            log("schedule catalog read failed", failure)
+            return
+        }
+        if (connectionManager.generation !== generation) return
+        when (result) {
+            is RpcResult.Ok -> _scheduledTaskCounts.value = result.value.enabledTaskCountsByDeliverySession()
+            is RpcResult.Err -> if (result.error.code == "capability-unavailable") {
+                _scheduledTaskCounts.value = emptyMap()
             }
         }
     }
@@ -1010,6 +1071,7 @@ class SessionStore @Inject constructor(
             _workspacesLoaded.value = false
             _pinnedSessionIds.value = emptyList()
             _pinAvailable.value = false
+            _scheduledTaskCounts.value = emptyMap()
             _currentSessionId.value = null
             _jobs.value = emptyList()
             _currentConversation.value = null
@@ -1332,6 +1394,10 @@ class SessionStore @Inject constructor(
         startHostStreams(baselineGeneration)
         _hostInfo.value = baselineGeneration.description
         refreshSessions(baselineGeneration, baselineHostId)
+        // The list rows mark Sessions the Host delivers automation tasks into. Its catalog is
+        // Host-wide, so one read after the baseline populates every row; the worker also refreshes
+        // it on each `schedule/changed`.
+        requestScheduledTaskMarks()
         // Model choices belong to the connected host, not to the first session opened. Load the
         // catalog during cold-start baseline so opening the model sheet immediately cannot show an
         // empty list before openSession has had a chance to run its session-scoped refresh.
@@ -1397,7 +1463,10 @@ class SessionStore @Inject constructor(
                 setUpdatedAt(sid, updatedAt)
             }
             "api-session/error" -> setConnectionError(str(1))
-            "schedule/changed" -> { scheduleRevision.value += 1 }
+            "schedule/changed" -> {
+                scheduleRevision.value += 1
+                requestScheduledTaskMarks()
+            }
             "settings/document-updated" -> if (str(0) == "ui-chat" || str(0) == "ui-settings") {
                 val clientId = connectionManager.generation?.clientId
                 if (clientId != null) scope.launch { refreshTranscriptPresentation(clientId) }

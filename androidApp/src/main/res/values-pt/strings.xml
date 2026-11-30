@@ -988,4 +988,5 @@
     <string name="chatlist_worktree">Árvore de trabalho: %1$s</string>
     <string name="chatlist_change_request">Solicitação de alteração #%1$d: %2$s</string>
     <string name="chatlist_change_request_pending">Solicitação de alteração</string>
+    <string name="chatlist_scheduled_tasks">Tarefas automáticas: %1$d</string>
 </resources>
