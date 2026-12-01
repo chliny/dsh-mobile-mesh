@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.dsh.mobile.mesh.connection.ConnectStage
 import dev.dsh.mobile.mesh.connection.ConnectionManager
+import dev.dsh.mobile.mesh.connection.ConnectionTrace
 import dev.dsh.mobile.mesh.connection.ConnectionDraft
 import dev.dsh.mobile.mesh.connection.ConnectionPhase
 import dev.dsh.mobile.mesh.connection.DiscoveredHost
@@ -758,6 +759,9 @@ class ConnectViewModel @Inject constructor(
 
     /** Stop a connect attempt that the loop would otherwise keep retrying every few seconds. */
     fun cancelConnect() {
+        // Journaled because a disconnect can only be explained from the outside when the journal
+        // says which surface asked for it: the manager's own trace cannot tell them apart.
+        ConnectionTrace.record("ui-action", "action=cancelConnect")
         // Keep ownership: the manager resets its own state on disconnect, but claiming Idle here
         // means the screen is never briefly re-driven by a trailing emission.
         localStage = ConnectStage.Idle
@@ -830,6 +834,7 @@ class ConnectViewModel @Inject constructor(
         launchToken: String? = null,
         attemptAuthority: String? = null,
     ) {
+        ConnectionTrace.record("ui-action", "action=connectTo explicit=${launchToken != null}")
         val requestId = connectFence.next()
         val token = launchToken?.trim()?.takeIf { it.isNotEmpty() }
             ?: host.launchToken.trim().takeIf { it.isNotEmpty() }

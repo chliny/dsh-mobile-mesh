@@ -3,6 +3,7 @@ package dev.dsh.mobile.mesh.connection
 import android.content.Context
 import android.util.Log
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.dsh.mobile.mesh.core.wire.TransportFailures
 import java.io.Closeable
 import java.io.File
 import java.net.InetAddress
@@ -88,6 +89,10 @@ class SshTunnelManager @Inject constructor(
             }
         }
         var client = newClient()
+        // Phase boundaries belong in the exportable journal, not only in logcat: a slow recovery is
+        // usually diagnosed after the device log buffer has already rolled over.
+        val relayStartedAt = System.nanoTime()
+        var phase = "transport"
         var keyFile: File? = null
         var server: ServerSocket? = null
         var forwarder: LocalPortForwarder? = null
@@ -122,6 +127,8 @@ class SshTunnelManager @Inject constructor(
             }
             lastConnectError?.let { throw it }
             Log.d(TAG, "SSH transport ready in ${elapsedMs(connectStartedAt)}ms to $sshHost:$sshPort")
+            phase = "auth"
+            ConnectionTrace.record("ssh-phase", "phase=transport result=ok elapsedMs=${elapsedMs(relayStartedAt)} recovery=$recovery")
             // NATs commonly discard an idle SSH TCP mapping long before the app's next RPC. SSHJ's
             // transport-level keepalive both refreshes that mapping and makes a dead forward fail
             // promptly, so ConnectionLoop can rebuild the mesh + SSH path.
@@ -152,6 +159,8 @@ class SshTunnelManager @Inject constructor(
                 }
             }
             Log.d(TAG, "SSH authentication ready in ${elapsedMs(authStartedAt)}ms for $sshHost:$sshPort")
+            phase = "forward"
+            ConnectionTrace.record("ssh-phase", "phase=auth result=ok elapsedMs=${elapsedMs(relayStartedAt)} recovery=$recovery")
             server = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
             forwarder = client.newLocalPortForwarder(
                 Parameters("127.0.0.1", server!!.localPort, config.sshDshHost, config.port),
@@ -178,8 +187,17 @@ class SshTunnelManager @Inject constructor(
             server = null
             forwarder = null
             Log.d(TAG, "SSH local forward ready at ${relay.baseUrl} -> ${config.sshDshHost}:${config.port}")
+            ConnectionTrace.record("ssh-phase", "phase=forward result=ok elapsedMs=${elapsedMs(relayStartedAt)} recovery=$recovery")
             relay
         } catch (error: Throwable) {
+            // Cancellation is this app superseding its own attempt, not a diagnosable failure.
+            if (error !is CancellationException) {
+                ConnectionTrace.record(
+                    "ssh-phase",
+                    "phase=$phase result=error kind=${TransportFailures.classify(error).name}" +
+                        " type=${error.javaClass.simpleName} elapsedMs=${elapsedMs(relayStartedAt)} recovery=$recovery",
+                )
+            }
             Log.e(TAG, "Unable to establish SSH relay to $sshHost:$sshPort", error)
             runCatching { forwarder?.close() }
             runCatching { server?.close() }

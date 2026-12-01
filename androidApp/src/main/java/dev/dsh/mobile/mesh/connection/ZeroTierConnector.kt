@@ -1022,6 +1022,9 @@ private fun recordZeroTierDiagnostic(event: String, detail: String) {
 /** A ZeroTier TCP connection that already reached the relay's target, with the address it used. */
 private typealias DialedTarget = Pair<ZeroTierSocket, String>
 
+/** One forwarded stream's upstream connection, and whether a readiness dial had already proved it. */
+private data class RelayDial(val socket: ZeroTierSocket, val address: String, val proven: Boolean)
+
 private class ZeroTierRelay(
     private val addresses: List<String>,
     private val remotePort: Int,
@@ -1088,9 +1091,13 @@ private class ZeroTierRelay(
         var remote: ZeroTierSocket? = null
         var handedToWorker = false
         try {
-            val connected = connect() ?: return
-            remote = connected.first
-            val connectedRemote = connected.first
+            val dial = connect()
+            if (dial == null) {
+                journalRelayStream("phase=dial-failed clientPort=$clientPort connectMs=${TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)}")
+                return
+            }
+            remote = dial.socket
+            val connectedRemote = dial.socket
             // Enable TCP keepalive as an additional safety net for long-lived forwarded sockets.
             val keepAliveConfigured = runCatching {
                 connectedRemote.setKeepAliveEnabled(true)
@@ -1098,9 +1105,18 @@ private class ZeroTierRelay(
                 connectedRemote.getKeepAlive()
             }.getOrDefault(false)
             Log.d(TAG, "ZeroTier TCP keepalive configured=$keepAliveConfigured idleSeconds=$TCP_KEEP_IDLE_SECONDS")
-            val targetAddress = connected.second
+            val targetAddress = dial.address
             val localPort = runCatching { local.port }.getOrDefault(-1)
             Log.d(TAG, "relay worker=$workerId connected clientPort=$clientPort localPort=$localPort ${ZeroTierDiagnosticTargets.describe(targetAddress)} connectMs=${TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)}")
+            // The first stream after this relay was opened is the one a recovery tunnel waits on;
+            // later streams are ordinary requests. Both are worth a durable record when the stream
+            // had to dial for itself, because that is a recovery that did not reuse its proven path.
+            if (workerId == 1L || !dial.proven) {
+                journalRelayStream(
+                    "phase=connected first=${workerId == 1L} proven=${dial.proven} clientPort=$clientPort" +
+                        " connectMs=${TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)}",
+                )
+            }
             // Patched libzt reports the timeout as SocketTimeoutException and a peer close as EOF.
             // The timeout bounds the read's wake-up after relay shutdown without racing native close.
             connectedRemote.setSoTimeout(NATIVE_READ_POLL_MILLIS)
@@ -1123,7 +1139,19 @@ private class ZeroTierRelay(
                 onFinished = {
                     workers.remove(it)
                     val stats = it.diagnostics
-                    Log.d(TAG, "relay worker=$workerId finished clientPort=$clientPort localPort=$localPort ${ZeroTierDiagnosticTargets.describe(targetAddress)} elapsedMs=${TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)} requestClass=${stats.requestClass} endpoint=${stats.rpcEndpoint} responseStatus=${stats.responseStatus.takeIf { status -> status >= 0 } ?: "none"} localToNative=read:${stats.localToRemoteReadBytes},written:${stats.localToRemoteBytes},end:${stats.localToRemoteEnd} nativeToLocal=read:${stats.remoteToLocalReadBytes},written:${stats.remoteToLocalBytes},end:${stats.remoteToLocalEnd}")
+                    val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+                    // A stream that never heard from the host, or one that lived long enough to
+                    // have stalled, explains a failed recovery. Ordinary request streams would
+                    // otherwise churn the bounded journal with records nobody needs.
+                    if (stats.remoteToLocalReadBytes == 0L || elapsedMs >= RELAY_STALL_RECORD_MS) {
+                        journalRelayStream(
+                            "phase=finished proven=${dial.proven} clientPort=$clientPort elapsedMs=$elapsedMs" +
+                                " l2r=read:${stats.localToRemoteReadBytes},written:${stats.localToRemoteBytes}" +
+                                " r2l=read:${stats.remoteToLocalReadBytes},written:${stats.remoteToLocalBytes}" +
+                                " end=${stats.localToRemoteEnd}/${stats.remoteToLocalEnd}",
+                        )
+                    }
+                    Log.d(TAG, "relay worker=$workerId finished clientPort=$clientPort localPort=$localPort ${ZeroTierDiagnosticTargets.describe(targetAddress)} elapsedMs=$elapsedMs requestClass=${stats.requestClass} endpoint=${stats.rpcEndpoint} responseStatus=${stats.responseStatus.takeIf { status -> status >= 0 } ?: "none"} localToNative=read:${stats.localToRemoteReadBytes},written:${stats.localToRemoteBytes},end:${stats.localToRemoteEnd} nativeToLocal=read:${stats.remoteToLocalReadBytes},written:${stats.remoteToLocalBytes},end:${stats.remoteToLocalEnd}")
                 },
             )
             workers.add(worker)
@@ -1141,12 +1169,12 @@ private class ZeroTierRelay(
         }
     }
 
-    private fun connect(): Pair<ZeroTierSocket, String>? {
+    private fun connect(): RelayDial? {
         // A readiness dial already proved this path, so reuse it instead of paying for a second
         // connect to the host. Any later stream, and any adoption that is never used, falls back.
         pending.claim()?.let { (socket, address) ->
             Log.d(TAG, "ZeroTier relay adopted a proven connection ${ZeroTierDiagnosticTargets.describe(address)}")
-            return socket to address
+            return RelayDial(socket, address, proven = true)
         }
         val connectStartedAt = System.nanoTime()
         addresses.forEach { address ->
@@ -1158,7 +1186,7 @@ private class ZeroTierRelay(
             val failure = runCatching { socket.connect(address, remotePort, remainingMs) }.exceptionOrNull()
             if (failure == null && connectingSockets.finish(socket, connected = true)) {
                 Log.d(TAG, "ZeroTier relay connected ${ZeroTierDiagnosticTargets.describe(address)}")
-                return socket to address
+                return RelayDial(socket, address, proven = false)
             }
             // `finish(false)` closes after the bounded native call returns. If relay shutdown won
             // the race, a late success is also closed instead of being handed to a dead forwarder.
@@ -1169,6 +1197,15 @@ private class ZeroTierRelay(
         }
         return null
     }
+
+    /**
+     * Journal one forwarded stream's outcome.
+     *
+     * The relay's own [Log] output is not part of the exportable recovery journal, so a device
+     * whose logcat buffer has rolled loses exactly the evidence that says whether the host ever
+     * answered on a stream the SSH tunnel was waiting for.
+     */
+    private fun journalRelayStream(detail: String) = ConnectionTrace.record("relay-stream", detail)
 
     override fun close() {
         running = false
@@ -1191,6 +1228,8 @@ private class ZeroTierRelay(
         const val TAG = "ZeroTierRelay"
         const val NATIVE_READ_POLL_MILLIS = 250
         const val TCP_KEEP_IDLE_SECONDS = 30
+        /** A stream older than this that is closed had time to stall; record it even if it read bytes. */
+        const val RELAY_STALL_RECORD_MS = 3_000L
     }
 }
 

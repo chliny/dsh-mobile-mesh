@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dsh.mobile.mesh.R
+import dev.dsh.mobile.mesh.connection.ConnectionTrace
 import dev.dsh.mobile.mesh.connection.HostConfig
 import dev.dsh.mobile.mesh.ui.components.StateDot
 import dev.dsh.mobile.mesh.ui.components.StateDotState
@@ -147,6 +148,13 @@ fun ConnectionsScreen(
                                 .fillMaxWidth()
                                 .combinedClickable(
                                     onClick = {
+                                        // Journaled so a disconnect/connect pair in the manager's
+                                        // trace can be attributed to this surface, or ruled out.
+                                        ConnectionTrace.record(
+                                            "ui-input",
+                                            "action=row-select connecting=${connectionState.connecting}" +
+                                                " current=${host.id == connectedHostId} phase=$connectionPhase",
+                                        )
                                         if (shouldOpenSessionsForCurrentHost(host.id, connectedHostId, connectionPhase)) {
                                             onConnectHost(host)
                                         } else {
