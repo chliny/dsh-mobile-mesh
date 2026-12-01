@@ -215,6 +215,9 @@ fun FilePreviewScreen(
     val textMate = loaded?.takeIf { it.first == highlightIdentity }?.second
     var refreshing by remember { mutableStateOf(false) }
     var selection by remember(path, line) { mutableStateOf<PreviewLineRange?>(null) }
+    // The requested line is located once; pages appended above it must not snap the reader back.
+    var lineLocated by remember(workspaceKey, sessionId, path, line) { mutableStateOf(false) }
+    var lineLoadThrough by remember(workspaceKey, sessionId, path, line) { mutableStateOf(-1) }
     // A page can shrink after a refresh; a stale range would index past the new line list.
     val activeSelection = selection?.takeIf { it.last < displayLines.size }
     var commentTarget by remember { mutableStateOf<PreviewCommentTarget?>(null) }
@@ -226,14 +229,38 @@ fun FilePreviewScreen(
     LaunchedEffect(workspaceKey, sessionId, path, line) {
         selection = null
         commentTarget = null
+        lineLocated = false
+        lineLoadThrough = -1
         store.reset(workspaceKey)
-        store.readText(workspaceKey, sessionId, path, offset = line ?: 1)
+        // A requested line is a scroll target, not a read offset: the Web preview reads from the
+        // top and loads pages forward so the lines above the target stay readable. A line target
+        // also shows Markdown as source lines rather than a rendered document.
+        store.readText(workspaceKey, sessionId, path, sourceLines = line != null)
     }
     // A refreshed Host version can move lines; a selection captured against the old text must
     // not be submitted as if it still described the new one.
     LaunchedEffect(version) {
         selection = null
         commentTarget = null
+    }
+    // Load forward from the first page until the requested line is present, then position it once.
+    LaunchedEffect(preview, workspaceKey, sessionId, path, line, commentEnabled) {
+        val text = preview as? PreviewState.Text ?: return@LaunchedEffect
+        val target = line ?: return@LaunchedEffect
+        val loadedThrough = text.value.offset + text.value.lines - 1
+        if (target > loadedThrough && !text.value.eof && text.value.lines > 0 && lineLoadThrough != loadedThrough) {
+            lineLoadThrough = loadedThrough
+            store.loadNextPreviewPage(workspaceKey, sessionId, path)
+            return@LaunchedEffect
+        }
+        if (!lineLocated) {
+            val index = target - text.value.offset
+            if (index in 0 until text.displayLines.size) {
+                // The comment hint occupies the first LazyColumn item when comments are enabled.
+                previewListState.scrollToItem(if (commentEnabled) index + 1 else index)
+                lineLocated = true
+            }
+        }
     }
     LaunchedEffect(preview, workspaceKey, sessionId, path) {
         snapshotFlow {
@@ -274,7 +301,9 @@ fun FilePreviewScreen(
                 refreshing = true
                 selection = null
                 commentTarget = null
-                store.readText(workspaceKey, sessionId, path, offset = line ?: 1)
+                lineLocated = false
+                lineLoadThrough = -1
+                store.readText(workspaceKey, sessionId, path, sourceLines = line != null)
                 refreshing = false
             },
             // The comment bar below must keep its own height; fillMaxSize here would let the
