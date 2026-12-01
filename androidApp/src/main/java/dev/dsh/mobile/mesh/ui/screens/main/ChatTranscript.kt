@@ -83,11 +83,21 @@ internal val LocalTranscriptContentExpanded = compositionLocalOf<(() -> Unit)?> 
 /** Placement animation is disabled because disclosure expansion must not animate every sibling. */
 internal fun transcriptItemsAnimatePlacement(): Boolean = false
 
-/** The triggering drag may still be finishing; only a *new* drag abandons its pending anchor. */
+/**
+ * A pending page anchor is abandoned only when the reader actually moved the viewport.
+ *
+ * Merely taking hold of a transcript that has nothing above it cannot scroll, so the pull made
+ * while the spinner is up must not throw the anchor away. Doing that made the arriving page land
+ * unanchored: the reader stayed at the paging row and everything they were reading was pushed down
+ * by a page the moment loading finished.
+ */
 internal fun shouldDiscardOlderPageAnchor(
-    capturedDragGeneration: Int,
-    currentDragGeneration: Int,
-): Boolean = capturedDragGeneration != currentDragGeneration
+    capturedFirstVisibleIndex: Int,
+    capturedFirstVisibleOffset: Int,
+    currentFirstVisibleIndex: Int,
+    currentFirstVisibleOffset: Int,
+): Boolean = capturedFirstVisibleIndex != currentFirstVisibleIndex ||
+    capturedFirstVisibleOffset != currentFirstVisibleOffset
 
 /** Ignore incidental taps and tiny movements at the top of the transcript. */
 private val TOP_PULL_DISTANCE = 32.dp
@@ -127,7 +137,8 @@ private data class OlderPageAnchor(
     val seq: Long,
     val offset: Int,
     val firstRowKey: String?,
-    val dragGeneration: Int,
+    val firstVisibleIndex: Int,
+    val firstVisibleOffset: Int,
     val oldestEventSeq: Long?,
 )
 
@@ -262,13 +273,23 @@ private inline fun transcriptPositionLog(message: () -> String) {
 internal fun nextTopPullDistance(previous: Float, deltaY: Float, atTop: Boolean): Float =
     if (atTop) (previous + deltaY).coerceAtLeast(0f) else 0f
 
-/** One completed, deliberate pull spent at the top of a transcript with history left to fetch. */
+/**
+ * One completed, deliberate pull spent at the top of a transcript with history left to fetch.
+ *
+ * The gate is taken twice: once when the gesture starts and once when it is released. A page that
+ * was already loading when the reader pulled must not be spent as a second request when it settles
+ * under the finger, and a page that starts loading mid-pull must not be requested twice. Reading
+ * the gate only at release honored that stale pull and paged the transcript to the position the
+ * previous page had captured.
+ */
 internal fun topPullRequestsOlderPage(
     pullDistancePx: Float,
     thresholdPx: Float,
     firstVisible: Int,
-    canPage: Boolean,
-): Boolean = canPage && firstVisible <= LOAD_OLDER_THRESHOLD && pullDistancePx >= thresholdPx
+    canPageAtStart: Boolean,
+    canPageAtRelease: Boolean,
+): Boolean = canPageAtStart && canPageAtRelease &&
+    firstVisible <= LOAD_OLDER_THRESHOLD && pullDistancePx >= thresholdPx
 
 /**
  * Whether a reader-driven pull may request a page.
@@ -483,12 +504,10 @@ internal fun ChatTranscript(
         }
     }
     val userDragging by listState.interactionSource.collectIsDraggedAsState()
-    var dragGeneration by remember(sessionId) { mutableIntStateOf(0) }
     LaunchedEffect(listState, sessionId) {
         listState.interactionSource.interactions.collect { interaction ->
             when (interaction) {
                 is DragInteraction.Start -> {
-                    dragGeneration++
                     gestureCanResumeTail = false
                     followTail = false
                     restoringTail = false
@@ -593,7 +612,13 @@ internal fun ChatTranscript(
     SideEffect {
         val anchor = olderPageAnchor
         if (anchor != null) {
-            if (shouldDiscardOlderPageAnchor(anchor.dragGeneration, dragGeneration)) {
+            val movedWhileLoading = shouldDiscardOlderPageAnchor(
+                capturedFirstVisibleIndex = anchor.firstVisibleIndex,
+                capturedFirstVisibleOffset = anchor.firstVisibleOffset,
+                currentFirstVisibleIndex = listState.firstVisibleItemIndex,
+                currentFirstVisibleOffset = listState.firstVisibleItemScrollOffset,
+            )
+            if (movedWhileLoading) {
                 olderPageAnchor = null
             } else if (rows.firstOrNull()?.key != anchor.firstRowKey) {
                 val newIndex = rows.indexOfFirst { it.anchorSeq == anchor.seq }
@@ -604,8 +629,11 @@ internal fun ChatTranscript(
                 } else if (!hasMore) olderPageAnchor = null
             }
             // An empty page ends paging; a page of non-rendered records can advance the
-            // authoritative cursor without changing the first visible row.
-            if (!hasMore || oldestEventSeq != anchor.oldestEventSeq) olderPageAnchor = null
+            // authoritative cursor without changing the first visible row. The cursor belongs to
+            // the snapshot, while the rows above can still be one off-main projection behind, so
+            // the cursor only retires the anchor once the projection is current.
+            val projectionCurrent = projection?.key?.sourceNodes === sourceNodes
+            if (!hasMore || (projectionCurrent && oldestEventSeq != anchor.oldestEventSeq)) olderPageAnchor = null
         }
     }
 
@@ -735,7 +763,8 @@ internal fun ChatTranscript(
             olderPageAnchor = visible?.let { item ->
                 rows.getOrNull(item.index - 1)?.let { row ->
                     OlderPageAnchor(row.anchorSeq, olderPageAnchorScrollOffset(item.offset),
-                        rows.firstOrNull()?.key, dragGeneration, oldestEventSeq)
+                        rows.firstOrNull()?.key, listState.firstVisibleItemIndex,
+                        listState.firstVisibleItemScrollOffset, oldestEventSeq)
                 }
             }
             olderPageRequest++
@@ -763,6 +792,10 @@ internal fun ChatTranscript(
                 .pointerInput(*transcriptPullDetectorKeys(sessionId, pullThresholdPx).toTypedArray()) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        // The gate this gesture was made under. A page can settle between this pull
+                        // and its release; that must not turn the pull into another request, so the
+                        // value is latched here instead of being read only when the finger lifts.
+                        val canPageAtStart = canPageState.value
                         var pullDistance = 0f
                         var released = false
                         while (true) {
@@ -785,12 +818,13 @@ internal fun ChatTranscript(
                             pullDistancePx = pullDistance,
                             thresholdPx = pullThresholdPx,
                             firstVisible = listState.firstVisibleItemIndex,
-                            canPage = canPageNow,
+                            canPageAtStart = canPageAtStart,
+                            canPageAtRelease = canPageNow,
                         )
                         transcriptPositionLog {
                             "pull session=${transcriptSessionLogId(sessionId)} distance=$pullDistance " +
                                 "threshold=$pullThresholdPx first=${listState.firstVisibleItemIndex} " +
-                                "canPage=$canPageNow request=$shouldPage"
+                                "canPage=$canPageNow atStart=$canPageAtStart request=$shouldPage"
                         }
                         if (shouldPage) requestOlderPageState.value()
                     }
