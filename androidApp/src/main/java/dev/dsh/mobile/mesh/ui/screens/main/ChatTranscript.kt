@@ -408,7 +408,7 @@ internal fun ChatTranscript(
     }.orEmpty().filterTo(HashSet()) { !disclosureScope.isSet(DisclosureKeys.process(it)) }
     SideEffect {
         newlyFolded.forEach { disclosureScope.setOpen(DisclosureKeys.process(it), true) }
-        previousProjection[0] = projection
+        if (projection != null) previousProjection[0] = projection
     }
     val expandedProcesses by remember(parts, disclosureScope, newlyFolded) {
         derivedStateOf {
@@ -432,7 +432,7 @@ internal fun ChatTranscript(
     val itemCount = (if (hasMore) 1 else 0) + if (showEmpty) 1 else {
         rows.size + (if (deepDiving && turnStartedAtMillis != null) 1 else 0)
     }
-    val hasAssistant = projection.hasAssistant
+    val hasAssistant = projection?.hasAssistant == true
     val waitingForFirstResponse = waitingForFirstResponse(
         running = conversation?.running == true,
         hasAssistant = hasAssistant,
@@ -746,7 +746,7 @@ internal fun ChatTranscript(
     val canPageState = rememberUpdatedState(canPage)
     val requestOlderPageState = rememberUpdatedState(requestOlderPage)
 
-    if (shouldShowTranscriptSkeleton(loading, conversation, deepDiving, rows.isEmpty())) {
+    if (shouldShowTranscriptSkeleton(loading, conversation, deepDiving, rows.isEmpty()) || projection == null) {
         TranscriptSkeleton(modifier)
         return
     }
