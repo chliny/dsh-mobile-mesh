@@ -95,6 +95,8 @@ import kotlinx.serialization.json.JsonObject
 private val URL_SCHEME_TARGET = Regex("^[A-Za-z][A-Za-z0-9+.-]*:.*")
 private val WINDOWS_TARGET = Regex("^[A-Za-z]:[\\\\/].*")
 private val FILE_LINE_FRAGMENT = Regex("L([1-9][0-9]*)(?:-L([1-9][0-9]*))?")
+/** No fragment: the Web preview reads `path:line[:column]` or `path:line-endLine`. */
+private val FILE_LINE_SUFFIX = Regex(":([0-9]+)(?::[0-9]+|-([0-9]+))?$")
 
 internal fun markdownWorkspaceLinkPath(target: String): String? {
     val link = target.trim().trim('<', '>')
@@ -104,7 +106,12 @@ internal fun markdownWorkspaceLinkPath(target: String): String? {
     }
     // A Windows drive is a path; any other scheme belongs to the platform URI handler.
     if (link.matches(URL_SCHEME_TARGET) && !link.matches(WINDOWS_TARGET)) return null
-    val rawPath = link.substringBefore('#').substringBefore('?')
+    // A fragment carries its own line reference; the Web preview also reads a trailing
+    // `:line` from links without one, so the path it opens must lose that suffix.
+    val beforeFragment = link.substringBefore('#')
+    val rawPath = beforeFragment.substringBefore('?').let { path ->
+        if ('#' in link) path else path.replace(FILE_LINE_SUFFIX, "")
+    }
     val path = runCatching {
         java.net.URLDecoder.decode(rawPath.replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8)
     }.getOrNull()
@@ -122,14 +129,23 @@ private fun markdownLinkHasExternalScheme(target: String): Boolean =
 
 internal data class FileLineTarget(val path: String, val line: Int?)
 
-/** Match the Web preview's 1-based #Lstart[-Lend] navigation without guessing a line from filenames. */
+/** Match the Web preview's 1-based line navigation: `#Lstart[-Lend]`, or `path:line` without a fragment. */
 internal fun markdownFileLineTarget(target: String): FileLineTarget? {
+    val path = markdownWorkspaceLinkPath(target) ?: return null
+    if ('#' !in target) {
+        val link = target.trim().trim('<', '>')
+        if (link.startsWith("file:", ignoreCase = true)) return null
+        val match = FILE_LINE_SUFFIX.find(link.substringBefore('?')) ?: return null
+        val line = match.groupValues[1].toIntOrNull()
+        val end = match.groupValues[2].takeIf(String::isNotEmpty)?.toIntOrNull() ?: line
+        val valid = line != null && line >= 1 && end != null && end >= line
+        return FileLineTarget(path, line.takeIf { valid })
+    }
     val fragment = target.substringAfter('#', missingDelimiterValue = "")
     val match = FILE_LINE_FRAGMENT.matchEntire(fragment) ?: return null
     val line = match.groupValues[1].toIntOrNull() ?: return null
     val end = match.groupValues[2].takeIf(String::isNotEmpty)?.toIntOrNull() ?: line
     if (end < line) return null
-    val path = markdownWorkspaceLinkPath(target) ?: return null
     return FileLineTarget(path, line)
 }
 

@@ -52,6 +52,20 @@ class MarkdownWorkspaceLinkTest {
         assertEquals("file#name?.txt", markdownFileLineTarget("file%23name%3F.txt#L2")?.path)
     }
 
+    @Test fun `path line suffix opens the file at that line like the web preview`() {
+        val opened = mutableListOf<Triple<String, String, Int>>()
+        val context = context { _, _ -> }.copy(onOpenFileAtLine = { path, title, line ->
+            opened += Triple(path, title, line)
+        })
+        openMarkdownLink(
+            context,
+            "androidApp/src/main/java/dev/dsh/mobile/mesh/ui/screens/settings/AppLogExport.kt:31",
+        ) {}
+        assertEquals(listOf(
+            Triple("androidApp/src/main/java/dev/dsh/mobile/mesh/ui/screens/settings/AppLogExport.kt", "AppLogExport.kt", 31),
+        ), opened)
+    }
+
     @Test fun `web and other scheme links remain external`() {
         val opened = mutableListOf<Pair<String, String>>()
         val urls = mutableListOf<String>()
