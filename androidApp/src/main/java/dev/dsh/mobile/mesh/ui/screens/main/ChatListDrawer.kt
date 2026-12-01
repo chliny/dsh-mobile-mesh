@@ -81,6 +81,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -264,6 +266,7 @@ fun ChatListDrawer(
 
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
+    val searchFieldFocus = remember { FocusRequester() }
     var schedulesOpen by remember { mutableStateOf(false) }
     var optionsMenuOpen by remember { mutableStateOf(false) }
     // Persisted, not remembered: the order you read your sessions in is a preference, and it used
@@ -285,6 +288,16 @@ fun ChatListDrawer(
     LaunchedEffect(query) {
         delay(250)
         store.search(query.trim())
+    }
+
+    // Tapping the search icon is a request to type, so the field takes the caret and the keyboard
+    // instead of asking for a second tap. The field enters composition with this state change, so
+    // the focus request waits one frame for it to attach.
+    LaunchedEffect(searchOpen) {
+        if (searchOpen) {
+            withFrameNanos { }
+            searchFieldFocus.requestFocus()
+        }
     }
 
     // Local matching is not debounced: it is a string comparison over a list already in memory, and
@@ -528,7 +541,7 @@ fun ChatListDrawer(
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().focusRequester(searchFieldFocus),
                         placeholder = { Text(stringResource(R.string.chatlist_search_hint)) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         singleLine = true,
