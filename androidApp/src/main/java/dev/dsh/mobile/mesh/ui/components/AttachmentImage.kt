@@ -78,7 +78,7 @@ fun AttachmentImage(
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(ratio)
-                    .skeleton(base = MaterialTheme.colorScheme.surfaceContainer, highlight = MaterialTheme.colorScheme.surface),
+                    .loadingSkeleton(),
             )
             AttachmentImageState.Failed -> Text(
                 stringResource(R.string.chat_image_failed),

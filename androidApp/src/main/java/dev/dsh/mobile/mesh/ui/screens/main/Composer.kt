@@ -87,7 +87,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.PermissionSelect
 import dev.dsh.mobile.mesh.core.wire.dto.SessionModelsValue
 import dev.dsh.mobile.mesh.ui.screens.main.permissionPresetLabel
 import dev.dsh.mobile.mesh.ui.components.ContextMeter
-import dev.dsh.mobile.mesh.ui.components.skeleton
+import dev.dsh.mobile.mesh.ui.components.loadingSkeleton
 import dev.dsh.mobile.mesh.ui.theme.DsAnimations
 import dev.dsh.mobile.mesh.ui.theme.DsSpacing
 
@@ -580,7 +580,7 @@ private fun PermissionChip(
                 .padding(horizontal = 8.dp, vertical = 4.dp)
                 .then(
                     if (pending != null) {
-                        Modifier.skeleton(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.surface, MaterialTheme.shapes.small)
+                        Modifier.loadingSkeleton(MaterialTheme.shapes.small)
                     } else {
                         Modifier
                     },

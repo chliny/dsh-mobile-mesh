@@ -6,8 +6,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
@@ -61,6 +63,30 @@ fun Modifier.shimmer(
  * draws nothing over an empty box. A skeleton paints its own surface, then sweeps the same band
  * across it, which is what makes a loading list read as "coming" rather than "broken".
  */
+/**
+ * Skeleton plate with contrast against the current theme's background.
+ *
+ * The app's light surfaces (`surface`, `surfaceContainerHigh`) are pure white, so callers that
+ * passed them as [skeleton]'s base and highlight drew a white plate on a white page: the loading
+ * state looked like an empty screen. Ink at low alpha keeps the plate visible in both themes, and
+ * the surface colour still reads as the moving band.
+ */
+@Composable
+fun Modifier.loadingSkeleton(
+    shape: Shape = RoundedCornerShape(8.dp),
+    bandWidth: Dp = 220.dp,
+    duration: Int = 1400,
+): Modifier {
+    val ink = MaterialTheme.colorScheme.onSurface
+    return skeleton(
+        base = ink.copy(alpha = 0.08f),
+        highlight = MaterialTheme.colorScheme.surface,
+        shape = shape,
+        bandWidth = bandWidth,
+        duration = duration,
+    )
+}
+
 fun Modifier.skeleton(
     base: Color,
     highlight: Color,

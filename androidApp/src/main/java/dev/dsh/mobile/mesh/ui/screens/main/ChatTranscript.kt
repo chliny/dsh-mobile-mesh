@@ -60,7 +60,9 @@ import dev.dsh.mobile.mesh.data.TranscriptPresentation
 import dev.dsh.mobile.mesh.ui.components.EmptyHero
 import dev.dsh.mobile.mesh.ui.components.startedStates
 import dev.dsh.mobile.mesh.ui.components.tickWhileVisible
-import dev.dsh.mobile.mesh.ui.components.skeleton
+import dev.dsh.mobile.mesh.ui.components.loadingSkeleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -371,19 +373,31 @@ internal fun ChatTranscript(
     val sessionId = conversation?.sessionId
     val sourceNodes = conversation?.nodes.orEmpty()
     val projectionKey = TranscriptProjectionKey(sessionId, sourceNodes)
-    // Build one presentation atomically from the immutable message window. A smaller initial
-    // follow window bounds this synchronous pass and avoids mixing stale/quick/pending projections.
-    val projection = remember(projectionKey, presentation) {
-        val visibleNodes = sourceNodes.filter { it.rendersContent() }
-        TranscriptProjection(
-            key = projectionKey,
-            nodes = visibleNodes,
-            parts = partitionTranscript(sourceNodes, presentation),
-            hasAssistant = visibleNodes.any { it is AssistantMessageNode },
-        )
+    // Building the projection is O(nodes) and used to run synchronously in composition. A long
+    // session (hundreds of turns) then held the first frame for hundreds of milliseconds: the
+    // skeleton never got drawn because the snapshot had already arrived, and the viewport stayed
+    // blank until the walk finished. Compute it off the main thread; the first frame renders the
+    // skeleton, and the previous projection stays on screen while a streaming update is rebuilt.
+    val projectionHolder = remember(sessionId) { mutableStateOf<TranscriptProjection?>(null) }
+    LaunchedEffect(projectionKey, presentation) {
+        val computed = withContext(Dispatchers.Default) {
+            val visibleNodes = sourceNodes.filter { it.rendersContent() }
+            TranscriptProjection(
+                key = projectionKey,
+                nodes = visibleNodes,
+                parts = partitionTranscript(sourceNodes, presentation),
+                hasAssistant = visibleNodes.any { it is AssistantMessageNode },
+            )
+        }
+        // Let the skeleton's frame reach the screen first. A fast projection used to land in the
+        // same frame as the first composition, replacing the skeleton before it was ever drawn;
+        // the reader then saw the previous frame (a blank viewport) for as long as the list took.
+        withFrameNanos { }
+        projectionHolder.value = computed
     }
-    val nodes = projection.nodes
-    val parts = projection.parts
+    val projection = projectionHolder.value
+    val nodes = projection?.nodes.orEmpty()
+    val parts = projection?.parts.orEmpty()
     val disclosureScope = context.disclosures
     // A history page can complete a turn whose initial-window fragment was previously flat.
     // Preserve those visible rows before LazyColumn measures the prepend, rather than collapsing
@@ -908,7 +922,7 @@ private fun TranscriptSkeleton(modifier: Modifier = Modifier) {
                 Modifier
                     .fillMaxWidth(fraction)
                     .height(14.dp)
-                    .skeleton(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surface),
+                    .loadingSkeleton(),
             )
         }
     }
