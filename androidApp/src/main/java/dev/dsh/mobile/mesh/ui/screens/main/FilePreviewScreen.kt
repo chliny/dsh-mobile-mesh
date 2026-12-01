@@ -289,17 +289,19 @@ fun FilePreviewScreen(
                 ) {
                     if (renderMarkdownPreview(path, line)) {
                         item {
-                            MarkdownText(
-                                preview.value.text,
-                                modifier = Modifier.fillMaxWidth(),
-                                imageResolver = imageResolver,
-                                imageCacheScope = "preview:$workspaceKey:$sessionId:$path",
-                                onOpenLink = { target ->
-                                    resolveMarkdownFileTarget(path, target)?.let { linkedPath ->
-                                        onOpenFile(linkedPath, linkedPath.substringAfterLast('/'), markdownFileLineTarget(target)?.line)
-                                    } ?: runCatching { uriHandler.openUri(target) }
-                                },
-                            )
+                            SelectionContainer {
+                                MarkdownText(
+                                    preview.value.text,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    imageResolver = imageResolver,
+                                    imageCacheScope = "preview:$workspaceKey:$sessionId:$path",
+                                    onOpenLink = { target ->
+                                        resolveMarkdownFileTarget(path, target)?.let { linkedPath ->
+                                            onOpenFile(linkedPath, linkedPath.substringAfterLast('/'), markdownFileLineTarget(target)?.line)
+                                        } ?: runCatching { uriHandler.openUri(target) }
+                                    },
+                                )
+                            }
                         }
                     } else {
                         if (commentEnabled && displayLines.isNotEmpty()) {
