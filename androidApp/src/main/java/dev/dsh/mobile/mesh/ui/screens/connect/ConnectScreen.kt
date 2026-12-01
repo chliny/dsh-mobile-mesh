@@ -65,7 +65,6 @@ import dev.dsh.mobile.mesh.ui.components.AppToastHost
 import dev.dsh.mobile.mesh.ui.components.rememberAppToast
 import dev.dsh.mobile.mesh.ui.components.ToggleRow
 import dev.dsh.mobile.mesh.ui.components.MeshMark
-import dev.dsh.mobile.mesh.ui.components.FeatherIcons
 import dev.dsh.mobile.mesh.ui.components.SectionHeader
 import dev.dsh.mobile.mesh.ui.components.AppDialog
 import dev.dsh.mobile.mesh.ui.components.StateDot
@@ -96,7 +95,6 @@ internal fun connectionSaveFeedback(error: Throwable?, success: String, failureP
 
 @Composable
 fun ConnectScreen(
-    onOpenSettings: () -> Unit,
     onClose: (() -> Unit)? = null,
     onOpenConnections: (() -> Unit)? = null,
     initialHost: HostConfig? = null,
@@ -308,15 +306,6 @@ fun ConnectScreen(
             )
         }
                 }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onOpenSettings) {
-            Icon(
-                imageVector = FeatherIcons.Tool,
-                contentDescription = stringResource(R.string.settings_title),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
             }
 
             ConnectHeader()

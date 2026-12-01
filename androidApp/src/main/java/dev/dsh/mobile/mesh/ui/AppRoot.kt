@@ -105,6 +105,9 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
         var showConnectPage by rememberSaveable { mutableStateOf(false) }
         var showConnections by rememberSaveable { mutableStateOf(false) }
         var connectionListOrigin by rememberSaveable { mutableStateOf(ConnectionListOrigin.STARTUP) }
+        // Settings hides the connection list when it is opened from there; closing settings must
+        // bring that list back instead of falling through to the session pages.
+        var settingsOpenedFromConnections by rememberSaveable { mutableStateOf(false) }
         var returnToConnections by rememberSaveable { mutableStateOf(false) }
         // Preserve an in-flight user selection across process death. If Android kills the app while
         // the first connection is handshaking, the selected-host success must still own navigation
@@ -273,6 +276,12 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
                     showConnectPage = true
                     showConnections = false
                 },
+                onOpenSettings = {
+                    settingsOpenedFromConnections = true
+                    showConnections = false
+                    showSettings = true
+                },
+                settingsEnabled = !connectionRecoveryInFlight,
                 connectedHostId = connection.host?.id,
                 // The ViewModel marks the selected row as connecting immediately, before the
                 // manager publishes CONNECTING. Keep feedback attached to the tapped connection.
@@ -295,8 +304,17 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
                 onSubmitToken = connectViewModel::signIn,
             )
             AppRootPage.SETTINGS -> SettingsScreen(
-                onClose = { showSettings = false },
+                onClose = {
+                    showSettings = false
+                    if (settingsOpenedFromConnections) {
+                        settingsOpenedFromConnections = false
+                        showConnections = true
+                    }
+                },
                 onOpenConnections = {
+                    // The list opened from settings is a forward navigation of its own; closing
+                    // settings after coming back from it must not restore a second list.
+                    settingsOpenedFromConnections = false
                     connectionListOrigin = ConnectionListOrigin.SETTINGS
                     showSettings = false
                     showConnections = true
@@ -305,7 +323,6 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
             )
             AppRootPage.CONNECT_FORM -> key(editingHost?.id ?: "new", connectFormInstance) {
                 ConnectScreen(
-                    onOpenSettings = { showSettings = true },
                     onClose = if (connection.hasConnected) ({ showConnectPage = false }) else null,
                     onOpenConnections = if (returnToConnections) ({
                         showConnectPage = false
@@ -323,6 +340,7 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
                 connectionPhase = connection.phase,
                 onClose = { showSessionList = false },
                 onOpenSettings = {
+                    settingsOpenedFromConnections = false
                     connectionListOrigin = ConnectionListOrigin.SESSION
                     showSettings = true
                 },

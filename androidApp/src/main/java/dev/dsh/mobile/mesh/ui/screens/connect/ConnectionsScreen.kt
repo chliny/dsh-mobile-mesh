@@ -18,7 +18,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +64,10 @@ fun ConnectionsScreen(
     onDeleteHost: (HostConfig) -> Unit,
     onDisconnect: () -> Unit = {},
     onAdd: () -> Unit,
+    onOpenSettings: () -> Unit,
+    // A recovery in flight owns this list: settings would only reappear behind the recovery scrim,
+    // so the entry is disabled until it settles. An explicit attempt may leave for settings.
+    settingsEnabled: Boolean = true,
     connectedHostId: String?,
     connectingHostId: String? = null,
     connectionPhase: ConnectionPhase = ConnectionPhase.DISCONNECTED,
@@ -102,12 +109,25 @@ fun ConnectionsScreen(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                Button(onClick = onAdd) {
-            Text(
-                stringResource(R.string.connect_add_connection),
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
+                IconButton(
+                    onClick = onAdd,
+                    colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.connect_add_connection),
+                    )
+                }
+                IconButton(
+                    onClick = onOpenSettings,
+                    enabled = settingsEnabled,
+                    colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.settings_title),
+                    )
+                }
             }
             SectionHeader(stringResource(R.string.connect_remembered))
             if (hosts.isEmpty()) {

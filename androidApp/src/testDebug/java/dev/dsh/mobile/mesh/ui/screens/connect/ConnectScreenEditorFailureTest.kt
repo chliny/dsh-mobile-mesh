@@ -82,7 +82,6 @@ class ConnectScreenEditorFailureTest {
         compose.setContent {
             DshTheme {
                 ConnectScreen(
-                    onOpenSettings = {},
                     initialHost = initialHost,
                     restoreDraft = false,
                     viewModel = viewModel,
