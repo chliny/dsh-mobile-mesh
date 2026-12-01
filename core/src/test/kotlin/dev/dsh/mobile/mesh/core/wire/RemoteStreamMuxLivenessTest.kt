@@ -1,5 +1,6 @@
 package dev.dsh.mobile.mesh.core.wire
 
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.async
@@ -56,6 +57,37 @@ class RemoteStreamMuxLivenessTest {
         assertTrue(mux.awaitClosed() is MuxClosedException)
         mux.close()
         assertEquals(1, channel.closedCount)
+    }
+
+    /**
+     * Regression: the carrier fan-out must not trust a stream count that concurrent removal has
+     * already made stale.
+     *
+     * ConcurrentHashMap reports size() and iteration from separate, weakly consistent views, so a
+     * stream cancelled on another thread can already be absent from the key set when size() still
+     * reports one. Kotlin's toList() turns that count into `iterator().next()`, which threw
+     * NoSuchElementException on the WebSocket callback thread and killed the app. The map below
+     * keeps that stale count, so the state is reproducible without waiting for the race window.
+     */
+    @Test
+    fun `carrier failure tolerates a stream removed while its fan-out reads the key set`() = runBlocking {
+        lateinit var channel: FakeChannel
+        val mux = RemoteStreamMux { sink -> FakeChannel(sink).also { channel = it } }
+        // Test-only fault injection: replace the private map with one whose count lags the removal.
+        val streams = RemoteStreamMux::class.java.getDeclaredField("streams").apply { isAccessible = true }
+        streams.set(mux, object : ConcurrentHashMap<String, Any?>() {
+            override val size: Int get() = 1
+        })
+        mux.start()
+        mux.awaitOpen()
+        val stream = mux.open("session/follow")
+        stream.cancel() // removes the only entry; the injected count still reports one
+
+        mux.close()
+
+        assertTrue(mux.isClosed)
+        assertEquals(1, channel.closedCount)
+        assertEquals(null, stream.receive())
     }
 
     @Test

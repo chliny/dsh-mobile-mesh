@@ -418,7 +418,12 @@ class RemoteStreamMux(
             // Unblocks awaitOpen for a socket that failed its upgrade and never opened at all.
             opened.complete(Unit)
             val error = carrierError(closure)
-            streams.keys.toList().forEach { streamId ->
+            // Iterate the live key set instead of a Kotlin toList() snapshot: toList() takes the
+            // size == 1 fast path expression `iterator().next()`, and a stream cancelled on
+            // another thread between the size() read and the iterator made that next() throw
+            // NoSuchElementException on the WebSocket callback thread. ConcurrentHashMap
+            // iteration is weakly consistent, so removing entries during traversal is safe.
+            for (streamId in streams.keys) {
                 streams.remove(streamId)?.terminate(Signal.Failed(error, carrier = true))
             }
         }

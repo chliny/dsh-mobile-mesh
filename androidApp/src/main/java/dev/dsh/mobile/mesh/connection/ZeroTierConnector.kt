@@ -1180,7 +1180,11 @@ private class ZeroTierRelay(
         // concurrently produced a test device SIGSEGV. Closing each loopback endpoint makes its peer
         // copy return. The worker then waits for both directions and is the sole owner that closes
         // the native socket after no native I/O remains.
-        workers.toList().forEach(ZeroTierForwardWorker::close)
+        // Close the live set rather than a toList() snapshot: toList() reads size() and then
+        // iterator().next() for a one-element collection, so a worker finishing between the two
+        // made it throw NoSuchElementException. ConcurrentHashMap iteration tolerates removal
+        // while traversing; a worker added afterwards closes itself via the running check.
+        workers.forEach(ZeroTierForwardWorker::close)
     }
 
     private companion object {
