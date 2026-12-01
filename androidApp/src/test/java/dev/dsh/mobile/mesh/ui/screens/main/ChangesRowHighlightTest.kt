@@ -12,8 +12,7 @@ class ChangesRowHighlightTest {
     fun `expanded changed-file preview highlights source lines with the file grammar`() {
         val source = File("src/main/java/dev/dsh/mobile/mesh/ui/screens/main/ChangesRow.kt").readText()
         assertTrue(source.contains("textMateGrammarAsset(path)"))
-        assertTrue(source.contains("TextMateCodeHighlighter(assets.open(grammarAsset), assets.open(themeAsset))"))
-        assertTrue(source.contains("textMateGrammarAssetForScope(scope)"))
+        assertTrue(source.contains("rememberSharedTextMateHighlighter(grammarAsset, themeAsset)"))
         assertTrue(source.contains("KodeViewCode("))
         assertTrue(source.contains("code = line.source"))
         assertTrue(source.contains("pathOrLanguage = value.path"))
@@ -22,6 +21,14 @@ class ChangesRowHighlightTest {
         assertTrue(source.contains("chunkIndex = line.chunkIndex"))
         assertTrue(source.contains("resetAt = plan.resetAt"))
         assertTrue(source.contains("diffMarkers = plan.markers"))
+    }
+
+    @Test
+    fun `shared highlighter loads the file grammar with its scope lookup`() {
+        val source = File("src/main/java/dev/dsh/mobile/mesh/ui/components/HighlightedCode.kt").readText()
+        assertTrue(source.contains("TextMateCodeHighlighter(assets.open(grammarAsset), assets.open(themeAsset))"))
+        assertTrue(source.contains("textMateGrammarAssetForScope(scope)"))
+        assertTrue(source.contains("sharedHighlighters"))
     }
 
     @Test fun `complete diff plan is not capped at compact preview line limit`() {

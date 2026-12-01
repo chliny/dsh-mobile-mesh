@@ -13,6 +13,51 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Grammar+theme combinations are few; each one is expensive to parse and compile. */
+private const val MAX_SHARED_HIGHLIGHTERS = 8
+private val sharedHighlighters = object : LinkedHashMap<String, TextMateCodeHighlighter>(4, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TextMateCodeHighlighter>): Boolean =
+        size > MAX_SHARED_HIGHLIGHTERS
+}
+private val sharedHighlightersLock = Any()
+
+/**
+ * Load or reuse the highlighter for [grammarAsset] + [themeAsset].
+ *
+ * Parsing a grammar and compiling its Joni regexes is the expensive half of highlighting, and it
+ * used to happen once per visible code block and once per expanded changed file. The tokenizer is
+ * documented as shareable — its parse state is keyed by the caller's chunk list — and `highlight`
+ * is synchronized, so one instance per grammar+theme can serve every document.
+ */
+internal fun sharedTextMateHighlighter(
+    assets: android.content.res.AssetManager,
+    grammarAsset: String,
+    themeAsset: String,
+): TextMateCodeHighlighter? = synchronized(sharedHighlightersLock) {
+    val key = "$themeAsset:$grammarAsset"
+    sharedHighlighters[key]?.let { return it }
+    runCatching {
+        TextMateCodeHighlighter(assets.open(grammarAsset), assets.open(themeAsset)) { scope ->
+            textMateGrammarAssetForScope(scope)?.let(assets::open)
+        }
+    }
+        .onFailure { Log.w("CodeHighlight", "Failed to load shared grammar $grammarAsset", it) }
+        .getOrNull()
+        ?.also { sharedHighlighters[key] = it }
+}
+
+/** The shared highlighter for a concrete grammar asset, loaded off the main thread. */
+@Composable
+internal fun rememberSharedTextMateHighlighter(grammarAsset: String, themeAsset: String): TextMateCodeHighlighter? {
+    val assets = LocalContext.current.applicationContext.assets
+    val loaded by produceState<Pair<String, TextMateCodeHighlighter?>?>(null, grammarAsset, themeAsset) {
+        value = "$themeAsset:$grammarAsset" to withContext(Dispatchers.Default) {
+            sharedTextMateHighlighter(assets, grammarAsset, themeAsset)
+        }
+    }
+    return loaded?.second
+}
+
 /**
  * Load a bundled TextMate grammar for [language] (a fenced-block language name or `bash`).
  *
@@ -22,21 +67,10 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 internal fun rememberTextMateHighlighterForLanguage(language: String?): TextMateCodeHighlighter? {
-    val context = LocalContext.current
-    val assets = context.applicationContext.assets
     val darkMode = isSystemInDarkTheme()
     val themeAsset = if (darkMode) "textmate-dark.json" else "textmate-light.json"
     val grammarAsset = textMateGrammarAssetForLanguage(language)
-    val loaded by produceState<Pair<String, TextMateCodeHighlighter?>?>(null, grammarAsset, themeAsset) {
-        value = "$themeAsset:$grammarAsset" to if (grammarAsset == null) null else withContext(Dispatchers.Default) {
-            runCatching {
-                TextMateCodeHighlighter(assets.open(grammarAsset), assets.open(themeAsset)) { scope ->
-                    textMateGrammarAssetForScope(scope)?.let(assets::open)
-                }
-            }.onFailure { Log.w("CodeHighlight", "Failed to load grammar for $language", it) }.getOrNull()
-        }
-    }
-    return loaded?.second
+    return if (grammarAsset == null) null else rememberSharedTextMateHighlighter(grammarAsset, themeAsset)
 }
 
 /**

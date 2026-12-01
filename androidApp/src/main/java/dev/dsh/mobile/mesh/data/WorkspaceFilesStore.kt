@@ -79,6 +79,8 @@ data class WorkspaceFilesState(
     val previewSessionId: String? = null,
     val previewLoadingMore: Boolean = false,
     val previewPageError: String? = null,
+    /** The preview renders source lines instead of a rendered Markdown document. */
+    val previewSourceLines: Boolean = false,
     val referenceSessionId: String? = null,
     val referenceQuery: String? = null,
     val referenceSerial: Long = 0,
@@ -159,21 +161,39 @@ sealed interface PreviewState {
     data object Loading : PreviewState
     data class Text(
         val value: WorkspaceFileText,
-        val displayLines: List<String> = previewPageLines(value.text, value.lines),
-    ) : PreviewState
+        /** Chunked, append-only line list; empty for Markdown, which renders [value.text]. */
+        val displayLines: PreviewLines = PreviewLines.EMPTY,
+    ) : PreviewState {
+        companion object {
+            /** A code page, whose lines are rendered one by one. */
+            fun forCode(value: WorkspaceFileText): Text =
+                Text(value, PreviewLines.of(previewPageLines(value.text, value.lines)))
+
+            /** A Markdown page, whose whole text is rendered and whose line list would duplicate it. */
+            fun forMarkdown(value: WorkspaceFileText): Text = Text(value)
+        }
+    }
     data class Bytes(val value: WorkspaceFileBytes) : PreviewState
     data class Failed(val code: String, val message: String) : PreviewState
 }
 
 /** Workspace-scoped file access. Directory and reference caches are shared by all sessions in a workspace. */
 @Singleton
+/** Keep at most this many workspaces' directory listings; a reader rarely revisits more. */
+private const val MAX_CACHED_WORKSPACES = 8
+
 class WorkspaceFilesStore @Inject constructor(
     private val connectionManager: ConnectionManager,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val _state = MutableStateFlow(WorkspaceFilesState())
     val state: StateFlow<WorkspaceFilesState> = _state.asStateFlow()
-    private val listingCache = mutableMapOf<String, MutableMap<String, DirectoryLevel.Ready>>()
+    // Bounded: a browser can visit many workspaces, and every visited directory used to be kept
+    // for the life of the process. Evicting a whole workspace only costs a re-list.
+    private val listingCache = object : LinkedHashMap<String, MutableMap<String, DirectoryLevel.Ready>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableMap<String, DirectoryLevel.Ready>>): Boolean =
+            size > MAX_CACHED_WORKSPACES
+    }
     private val refreshedAt = mutableMapOf<String, Long>()
     private val cacheLock = Any()
     private var treeJob: Job? = null
@@ -252,6 +272,7 @@ class WorkspaceFilesStore @Inject constructor(
                         synchronized(cacheLock) {
                             listingCache.getOrPut(workspaceKey) { mutableMapOf() }[safePath] = ready
                             refreshedAt[workspaceKey] = System.currentTimeMillis()
+                            refreshedAt.keys.retainAll(listingCache.keys)
                         }
                         updateIfCurrent(request) { copy(levels = levels + (safePath to ready)) }
                     }
@@ -316,10 +337,20 @@ class WorkspaceFilesStore @Inject constructor(
         return null
     }
 
-    fun readText(workspaceKey: String, sessionId: String, path: String, offset: Int = 1, limit: Int = PREVIEW_PAGE_LINES) {
+    fun readText(
+        workspaceKey: String,
+        sessionId: String,
+        path: String,
+        offset: Int = 1,
+        limit: Int = PREVIEW_PAGE_LINES,
+        sourceLines: Boolean = false,
+    ) {
         val safePath = validWorkspaceFilePath(path) ?: return
-        // An explicit source-line offset opens a new preview, not an append to the prior file.
-        readPreview(workspaceKey, sessionId, safePath, keepWholeText = isMarkdownPreviewPath(safePath)) { api ->
+        // Markdown renders its whole document; a source-line preview (opened at a line) needs the
+        // line list instead, exactly like a code page.
+        val keepWholeText = isMarkdownPreviewPath(safePath) && !sourceLines
+        _state.value = _state.value.copy(previewSourceLines = sourceLines)
+        readPreview(workspaceKey, sessionId, safePath, keepWholeText = keepWholeText) { api ->
             when (val result = api.workspaceFilesRead(sessionId, safePath, offset = offset, limit = limit)) {
                 is RpcResult.Ok -> result
                 is RpcResult.Err -> {
@@ -364,9 +395,19 @@ class WorkspaceFilesStore @Inject constructor(
         if (!state.canLoadNextPreviewPage(sessionId, safePath, hasApi = api != null)) return
         val current = state.preview as PreviewState.Text
         _state.value = state.copy(previewLoadingMore = true)
-        readPreview(workspaceKey, sessionId, safePath, append = true, keepWholeText = isMarkdownPreviewPath(safePath), api = api, onFinished = {
-            _state.value = _state.value.copy(previewLoadingMore = false)
-        }) { api ->
+        // Append in the same mode the preview was opened in: a Markdown source-line page keeps
+        // its line list, while a rendered Markdown page keeps whole text.
+        readPreview(
+            workspaceKey,
+            sessionId,
+            safePath,
+            append = true,
+            keepWholeText = isMarkdownPreviewPath(safePath) && !state.previewSourceLines,
+            api = api,
+            onFinished = {
+                _state.value = _state.value.copy(previewLoadingMore = false)
+            },
+        ) { api ->
             api.workspaceFilesRead(
                 sessionId,
                 safePath,
@@ -407,7 +448,7 @@ class WorkspaceFilesStore @Inject constructor(
                     is RpcResult.Ok -> previewFence.runIfCurrent(serial) {
                         updateIfCurrent(workspaceKey) {
                             copy(
-                                preview = if (append) appendPreview(preview, previewValue(result.value), keepWholeText) else previewValue(result.value),
+                                preview = if (append) appendPreview(preview, previewValue(result.value, keepWholeText), keepWholeText) else previewValue(result.value, keepWholeText),
                                 previewPageError = null,
                             )
                         }
@@ -433,14 +474,15 @@ class WorkspaceFilesStore @Inject constructor(
                 lines = existing.value.lines + next.value.lines,
                 eof = next.value.eof,
             ),
-            displayLines = existing.displayLines + next.displayLines,
+            displayLines = if (keepWholeText) PreviewLines.EMPTY else existing.displayLines.append(next.displayLines),
         )
         else -> next
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun <T> previewValue(value: T): PreviewState = when (value) {
-        is WorkspaceFileText -> PreviewState.Text(value)
+    private fun <T> previewValue(value: T, keepWholeText: Boolean): PreviewState = when (value) {
+        is WorkspaceFileText ->
+            if (keepWholeText) PreviewState.Text.forMarkdown(value) else PreviewState.Text.forCode(value)
         is WorkspaceFileBytes -> PreviewState.Bytes(value)
         else -> error("Unsupported workspace preview type: ${value!!::class}")
     }

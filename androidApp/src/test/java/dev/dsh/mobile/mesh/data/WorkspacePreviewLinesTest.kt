@@ -44,14 +44,14 @@ class WorkspacePreviewLinesTest {
     @Test
     fun `preview state derives display lines from the server page`() {
         val page = WorkspaceFileText("/work/main.ts", "v1", null, 1, "one\ntwo", 2, false)
-        val state = PreviewState.Text(page)
+        val state = PreviewState.Text.forCode(page)
         assertEquals(listOf("one", "two"), state.displayLines)
     }
 
     @Test
     fun `line offset is preserved for pages opened at a source line`() {
         val page = WorkspaceFileText("/work/main.ts", "v1", null, 41, "forty-one\nforty-two", 2, false)
-        val state = PreviewState.Text(page)
+        val state = PreviewState.Text.forCode(page)
         assertEquals(41, state.value.offset)
         assertEquals(listOf("forty-one", "forty-two"), state.displayLines)
     }

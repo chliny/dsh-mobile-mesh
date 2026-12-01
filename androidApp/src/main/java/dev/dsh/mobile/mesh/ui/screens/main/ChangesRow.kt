@@ -1,6 +1,5 @@
 package dev.dsh.mobile.mesh.ui.screens.main
 
-import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -20,15 +19,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import dev.dsh.mobile.mesh.ui.theme.statusColors
 import dev.dsh.mobile.mesh.R
 import dev.dsh.mobile.mesh.core.session.ChangesNode
@@ -37,9 +32,8 @@ import dev.dsh.mobile.mesh.core.wire.dto.ChangesDiff
 import dev.dsh.mobile.mesh.core.wire.dto.ChangesDiffHunk
 import dev.dsh.mobile.mesh.ui.components.DisclosureRow
 import dev.dsh.mobile.mesh.ui.components.KodeViewCode
-import dev.dsh.mobile.mesh.ui.components.TextMateCodeHighlighter
+import dev.dsh.mobile.mesh.ui.components.rememberSharedTextMateHighlighter
 import dev.dsh.mobile.mesh.ui.components.textMateGrammarAsset
-import dev.dsh.mobile.mesh.ui.components.textMateGrammarAssetForScope
 
 internal data class DiffHighlightLine(val marker: Char?, val source: String, val chunkIndex: Int)
 internal data class DiffHighlightPlan(val lines: List<DiffHighlightLine>, val chunks: List<String>, val markers: List<Char>, val resetAt: Set<Int>)
@@ -133,22 +127,14 @@ internal fun ChangedFileRow(store: dev.dsh.mobile.mesh.data.SessionStore, sessio
         }
         loading = false
     }
-    val context = LocalContext.current
-    val assets = context.applicationContext.assets
     val grammarAsset = textMateGrammarAsset(path)
     val darkMode = isSystemInDarkTheme()
     val themeAsset = if (darkMode) "textmate-dark.json" else "textmate-light.json"
-    val highlightIdentity = Triple(path, themeAsset, diff)
-    val loaded by produceState<Pair<Triple<String, String, ChangesDiff?>, TextMateCodeHighlighter?>?>(null, path, themeAsset, diff, expanded) {
-        value = highlightIdentity to if (expanded && diff is ChangesDiff.Text && grammarAsset != null) withContext(Dispatchers.Default) {
-            runCatching { TextMateCodeHighlighter(assets.open(grammarAsset), assets.open(themeAsset)) { scope ->
-                textMateGrammarAssetForScope(scope)?.let(assets::open)
-            } }
-                .onFailure { Log.w("CodeHighlight", "Failed to load TextMate grammar for changed file $path", it) }
-                .getOrNull()
-        } else null
-    }
-    val textMate = loaded?.takeIf { it.first == highlightIdentity }?.second
+    // Shared per grammar+theme: parsing the grammar and compiling its Joni regexes is the
+    // expensive half, and every expanded changed file used to parse its own copy.
+    val textMate = if (expanded && diff is ChangesDiff.Text && grammarAsset != null) {
+        rememberSharedTextMateHighlighter(grammarAsset, themeAsset)
+    } else null
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (!full) Row(Modifier.fillMaxWidth().clickable {
             if (!expanded) onContentExpanded?.invoke()

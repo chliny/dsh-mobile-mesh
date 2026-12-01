@@ -21,14 +21,16 @@ internal fun filterAppLogsByTimeRange(
     range: AppLogTimeRange,
 ): String {
     if (!range.isValid()) return ""
+    // Join the filtered sequence directly; materializing it into a list first held the whole
+    // export twice while the caller was building its own copy.
     val selected = logcatOutput.lineSequence()
         .filter { line ->
             val timestamp = logEpochMillis(line)
             timestamp != null && timestamp >= range.startEpochMs && timestamp < range.endEpochMs
         }
-        .toList()
+        .joinToString(separator = "\n")
     if (selected.isEmpty()) return ""
-    return selected.joinToString(separator = "\n") + if (logcatOutput.endsWith('\n')) "\n" else ""
+    return selected + if (logcatOutput.endsWith('\n')) "\n" else ""
 }
 
 /** Export the selected logcat range, including durable history only when the user opted in. */
@@ -49,9 +51,9 @@ internal fun readAppLogs(context: Context, range: AppLogTimeRange): String {
         val time = logEpochMillis(line)
         if (resume.shouldAppend(line) && time != null && time >= range.startEpochMs && time < range.endEpochMs) line
         else null
-    }.toList()
+    }.joinToString(separator = "\n")
     return withConnectionTrace(
-        history + recent.joinToString("\n", postfix = if (recent.isNotEmpty()) "\n" else ""),
+        if (recent.isEmpty()) history else history + recent + "\n",
         range,
     )
 }
