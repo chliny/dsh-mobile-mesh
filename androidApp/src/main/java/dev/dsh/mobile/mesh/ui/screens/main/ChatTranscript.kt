@@ -339,6 +339,9 @@ internal fun deepDivingVisible(running: Boolean, turnStartedAtMillis: Long?): Bo
  * empty hero would claim the session is brand new; the skeleton is the honest answer until
  * something is placeable. A blank session really is new, and a running turn already has its
  * waiting row to show.
+ *
+ * The snapshot must actually hold records: a brand-new session whose snapshot is already empty
+ * has nothing on its way, so it keeps the empty hero instead of a skeleton that never resolves.
  */
 internal fun shouldShowTranscriptSkeleton(
     loading: Boolean,
@@ -346,7 +349,7 @@ internal fun shouldShowTranscriptSkeleton(
     deepDiving: Boolean,
     rowsEmpty: Boolean,
 ): Boolean = loading ||
-    (conversation?.blank == false && !deepDiving && rowsEmpty)
+    (conversation?.blank == false && !deepDiving && rowsEmpty && conversation.nodes.isNotEmpty())
 
 internal fun elapsedTurnSeconds(turnStartedAtMillis: Long, nowMillis: Long): Int =
     ((nowMillis - turnStartedAtMillis).coerceAtLeast(0L) / 1000L).toInt()

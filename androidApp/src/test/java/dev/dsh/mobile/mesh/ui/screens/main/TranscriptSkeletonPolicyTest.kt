@@ -1,6 +1,8 @@
 package dev.dsh.mobile.mesh.ui.screens.main
 
 import dev.dsh.mobile.mesh.core.session.ConversationSnapshot
+import dev.dsh.mobile.mesh.core.session.OtherNode
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -13,7 +15,13 @@ import org.junit.Test
  * got an empty screen instead of a loading state.
  */
 class TranscriptSkeletonPolicyTest {
-    private fun conversation(blank: Boolean) = ConversationSnapshot(sessionId = "session-1", blank = blank)
+    private fun conversation(blank: Boolean, nodes: Int = 0) = ConversationSnapshot(
+        sessionId = "session-1",
+        blank = blank,
+        nodes = List(nodes) {
+            OtherNode(seq = it.toLong() + 1, type = "plugin:turn-context", data = JsonPrimitive(""))
+        },
+    )
 
     @Test
     fun `an arriving snapshot keeps the entry skeleton`() {
@@ -32,7 +40,19 @@ class TranscriptSkeletonPolicyTest {
         assertTrue(
             shouldShowTranscriptSkeleton(
                 loading = false,
-                conversation = conversation(blank = false),
+                conversation = conversation(blank = false, nodes = 2),
+                deepDiving = false,
+                rowsEmpty = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `a brand-new empty session keeps the empty hero`() {
+        assertFalse(
+            shouldShowTranscriptSkeleton(
+                loading = false,
+                conversation = conversation(blank = false, nodes = 0),
                 deepDiving = false,
                 rowsEmpty = true,
             ),
