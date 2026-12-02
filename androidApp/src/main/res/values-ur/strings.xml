@@ -206,6 +206,7 @@
     <string name="permission_read_only">صرف پڑھنے کے لیے</string>
     <string name="permission_workspace_write">ورک اسپیس میں لکھنے کی اجازت</string>
     <string name="permission_full_access">مکمل رسائی</string>
+    <string name="permission_auto">خودکار جائزہ</string>
     <string name="questions_skip">چھوڑیں</string>
     <string name="questions_previous">پچھلا</string>
     <string name="questions_next">اگلا</string>
@@ -394,6 +395,10 @@
     <string name="permission_confirm_title">مکمل رسائی دیں؟</string>
     <string name="permission_confirm_body">ایجنٹ Harness کمپیوٹر پر کہیں بھی پڑھ اور لکھ سکے گا اور منظوری مانگنا بند کر دے گا۔</string>
     <string name="permission_confirm_ack">میں خطرہ سمجھتا/سمجھتی ہوں</string>
+    <string name="permission_auto_confirm_title">خودکار جائزہ (تجرباتی) فعال کریں؟</string>
+    <string name="permission_auto_confirm_body">خودکار جائزہ سینڈ باکس کے بغیر چلتا ہے۔ ہر نیٹیو ٹول کال اور PTC اندرونی کال سے پہلے وہی ماڈل جو موجودہ ایجنٹ ہے، جائزہ لیتا ہے کہ اسے اجازت دینی چاہیے یا نہیں؛ جن کالز کو وہ مسترد کرتا ہے، آپ انہیں منظور یا مسترد کرتے ہیں۔ یہ خصوصیت تجرباتی ہے، غلطی سے کارروائیوں کی اجازت یا انکار کر سکتی ہے، اور اضافی ٹوکن استعمال کرتی ہے۔</string>
+    <string name="permission_auto_confirm_ack">میں ان خطرات کو سمجھتا ہوں اور جاری رکھنا چاہتا ہوں</string>
+    <string name="permission_auto_confirm_enable">خودکار جائزہ فعال کریں</string>
     <string name="permission_unavailable">یہ Harness اجازت پری سیٹ فراہم نہیں کرتا</string>
     <string name="presets_current">موجودہ پری سیٹ</string>
     <string name="presets_locked">سیشن شروع ہونے کے بعد پری سیٹ طے ہو جاتا ہے۔ دوسرا منتخب کرنے کے لیے نیا سیشن شروع کریں۔</string>

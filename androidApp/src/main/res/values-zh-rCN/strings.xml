@@ -244,6 +244,7 @@
     <string name="permission_read_only">仅可查看</string>
     <string name="permission_workspace_write">工作区内修改</string>
     <string name="permission_full_access">完全权限</string>
+    <string name="permission_auto">自动审查</string>
     <string name="questions_skip">跳过</string>
     <string name="questions_previous">上一个</string>
     <string name="questions_next">下一个</string>
@@ -447,6 +448,10 @@
     <string name="permission_confirm_title">授予完全访问权限？</string>
     <string name="permission_confirm_body">Agent 将可以读写 Harness 电脑上的任意位置，并且不再请求审批。</string>
     <string name="permission_confirm_ack">我了解其中的风险</string>
+    <string name="permission_auto_confirm_title">确认启用自动审查（实验）？</string>
+    <string name="permission_auto_confirm_body">自动审查不使用沙箱。每次原生工具调用和 PTC 内层调用前，都会由与当前 agent 相同的模型进行审查；审查拒绝的调用由你批准或拒绝。此功能仍属实验性，可能误放行或误拒绝，并会消耗额外 token。</string>
+    <string name="permission_auto_confirm_ack">我已了解这些风险，并愿意继续</string>
+    <string name="permission_auto_confirm_enable">启用自动审查</string>
     <string name="permission_unavailable">该 Harness 未提供权限预设</string>
     <string name="presets_current">当前预设</string>
     <string name="presets_locked">会话开始后预设即固定。请新建会话以选择其他预设。</string>

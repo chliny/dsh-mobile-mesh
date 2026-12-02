@@ -206,6 +206,7 @@
     <string name="permission_read_only">केवल पढ़ने के लिए</string>
     <string name="permission_workspace_write">कार्यक्षेत्र में लिखें</string>
     <string name="permission_full_access">पूर्ण पहुँच</string>
+    <string name="permission_auto">ऑटो समीक्षा</string>
     <string name="questions_skip">छोड़ें</string>
     <string name="questions_previous">पिछला</string>
     <string name="questions_next">अगला</string>
@@ -394,6 +395,10 @@
     <string name="permission_confirm_title">पूर्ण पहुँच दें?</string>
     <string name="permission_confirm_body">एजेंट Harness कंप्यूटर पर कहीं भी पढ़-लिख सकेगा और अनुमोदन माँगना बंद कर देगा।</string>
     <string name="permission_confirm_ack">मैं जोखिम समझता/समझती हूँ</string>
+    <string name="permission_auto_confirm_title">ऑटो समीक्षा (प्रयोगात्मक) सक्षम करें?</string>
+    <string name="permission_auto_confirm_body">ऑटो समीक्षा बिना सैंडबॉक्स के चलती है। हर नेटिव टूल कॉल और PTC आंतरिक कॉल से पहले वही मॉडल जो वर्तमान एजेंट है, यह समीक्षा करता है कि इसे अनुमति दी जाए या नहीं; जिन कॉलों को वह अस्वीकार करता है, उन्हें आप स्वीकृत या अस्वीकार करते हैं। यह सुविधा प्रयोगात्मक है, गलती से कार्रवाइयों को अनुमति या अस्वीकार कर सकती है, और अतिरिक्त टोकन खर्च करती है।</string>
+    <string name="permission_auto_confirm_ack">मैं इन जोखिमों को समझता हूँ और जारी रखना चाहता हूँ</string>
+    <string name="permission_auto_confirm_enable">ऑटो समीक्षा सक्षम करें</string>
     <string name="permission_unavailable">यह Harness अनुमति प्रीसेट नहीं देता</string>
     <string name="presets_current">मौजूदा प्रीसेट</string>
     <string name="presets_locked">सेशन शुरू होने के बाद प्रीसेट तय हो जाता है। दूसरा चुनने के लिए नया सेशन शुरू करें।</string>

@@ -206,6 +206,7 @@
     <string name="permission_read_only">Только чтение</string>
     <string name="permission_workspace_write">Запись в рабочей области</string>
     <string name="permission_full_access">Полный доступ</string>
+    <string name="permission_auto">Автоматическая проверка</string>
     <string name="questions_skip">Пропустить</string>
     <string name="questions_previous">Предыдущий</string>
     <string name="questions_next">Далее</string>
@@ -394,6 +395,10 @@
     <string name="permission_confirm_title">Предоставить полный доступ?</string>
     <string name="permission_confirm_body">Агент сможет читать и записывать в любом месте компьютера с Harness и перестанет запрашивать подтверждение.</string>
     <string name="permission_confirm_ack">Я понимаю риск</string>
+    <string name="permission_auto_confirm_title">Включить автоматическую проверку (экспериментально)?</string>
+    <string name="permission_auto_confirm_body">Автоматическая проверка работает без песочницы. Перед каждым вызовом встроенного инструмента и внутренним вызовом PTC та же модель, что и у текущего агента, решает, разрешить ли его; вы одобряете или отклоняете каждый вызов, который она отклонила. Эта функция экспериментальна, может ошибочно разрешать или запрещать действия и расходует дополнительные токены.</string>
+    <string name="permission_auto_confirm_ack">Я понимаю эти риски и хочу продолжить</string>
+    <string name="permission_auto_confirm_enable">Включить автоматическую проверку</string>
     <string name="permission_unavailable">Этот Harness не предоставляет пресеты разрешений</string>
     <string name="presets_current">Текущий пресет</string>
     <string name="presets_locked">После начала сеанса пресет фиксируется. Начните новый сеанс, чтобы выбрать другой.</string>

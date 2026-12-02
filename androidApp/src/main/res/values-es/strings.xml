@@ -206,6 +206,7 @@
     <string name="permission_read_only">Sólo lectura</string>
     <string name="permission_workspace_write">Escritura en el espacio de trabajo</string>
     <string name="permission_full_access">Acceso completo</string>
+    <string name="permission_auto">Revisión automática</string>
     <string name="questions_skip">Omitir</string>
     <string name="questions_previous">Anterior</string>
     <string name="questions_next">Siguiente</string>
@@ -394,6 +395,10 @@
     <string name="permission_confirm_title">¿Conceder acceso total?</string>
     <string name="permission_confirm_body">El agente podrá leer y escribir en cualquier lugar del equipo del Harness y dejará de pedir aprobación.</string>
     <string name="permission_confirm_ack">Entiendo el riesgo</string>
+    <string name="permission_auto_confirm_title">¿Habilitar la revisión automática (experimental)?</string>
+    <string name="permission_auto_confirm_body">La revisión automática se ejecuta sin zona de pruebas. Antes de cada llamada de herramienta nativa y de cada llamada interna de PTC, el mismo modelo que el agente actual revisa si debe permitirse; tú apruebas o rechazas cada llamada que rechace. Esta función es experimental, puede permitir o denegar acciones por error y consume tokens adicionales.</string>
+    <string name="permission_auto_confirm_ack">Entiendo estos riesgos y quiero continuar</string>
+    <string name="permission_auto_confirm_enable">Habilitar la revisión automática</string>
     <string name="permission_unavailable">Este Harness no expone preajustes de permisos</string>
     <string name="presets_current">Preajuste actual</string>
     <string name="presets_locked">El preajuste queda fijado al iniciar una sesión. Inicia una sesión nueva para elegir otro.</string>

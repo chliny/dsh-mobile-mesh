@@ -616,16 +616,17 @@ private fun PermissionChip(
                 onDismiss = { menuOpen = false },
                 onPick = { value ->
                     menuOpen = false
-                    // Full access removes the approval prompt entirely, so it gets an explicit
-                    // acknowledgement the way the desktop client does.
-                    if (value == FULL_ACCESS_PRESET) confirming = value else onPick(value)
+                    // Gated presets weaken a safeguard, so they take an explicit acknowledgement
+                    // the way the Web client does.
+                    if (requiresPermissionConfirmation(value)) confirming = value else onPick(value)
                 },
             )
         }
     }
 
     confirming?.let { target ->
-        FullAccessConfirmDialog(
+        PermissionRiskConfirmDialog(
+            preset = target,
             onDismiss = { confirming = null },
             onConfirm = {
                 confirming = null

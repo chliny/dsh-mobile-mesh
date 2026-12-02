@@ -206,6 +206,7 @@
     <string name="permission_read_only">শুধু পড়ার জন্য</string>
     <string name="permission_workspace_write">ওয়ার্কস্পেসে লেখা</string>
     <string name="permission_full_access">সম্পূর্ণ অ্যাক্সেস</string>
+    <string name="permission_auto">স্বয়ংক্রিয় পর্যালোচনা</string>
     <string name="questions_skip">এড়িয়ে যান</string>
     <string name="questions_previous">পূর্ববর্তী</string>
     <string name="questions_next">পরবর্তী</string>
@@ -394,6 +395,10 @@
     <string name="permission_confirm_title">সম্পূর্ণ অ্যাক্সেস দেবেন?</string>
     <string name="permission_confirm_body">এজেন্ট Harness কম্পিউটারের যেকোনো জায়গায় পড়তে-লিখতে পারবে এবং আর অনুমোদন চাইবে না।</string>
     <string name="permission_confirm_ack">আমি ঝুঁকি বুঝি</string>
+    <string name="permission_auto_confirm_title">অটো পর্যালোচনা (পরীক্ষামূলক) চালু করবেন?</string>
+    <string name="permission_auto_confirm_body">অটো পর্যালোচনা স্যান্ডবক্স ছাড়াই চলে। প্রতিটি নেটিভ টুল কল এবং PTC অভ্যন্তরীণ কলের আগে বর্তমান এজেন্টের মতো একই মডেল পর্যালোচনা করে এটি অনুমোদন করা উচিত কি না; এটি যে কলগুলো প্রত্যাখ্যান করে, সেগুলো আপনি অনুমোদন বা প্রত্যাখ্যান করেন। এই বৈশিষ্ট্যটি পরীক্ষামূলক, ভুলবশত কাজ অনুমোদন বা প্রত্যাখ্যান করতে পারে এবং অতিরিক্ত টোকেন ব্যবহার করে।</string>
+    <string name="permission_auto_confirm_ack">আমি এই ঝুঁকিগুলো বুঝি এবং চালিয়ে যেতে চাই</string>
+    <string name="permission_auto_confirm_enable">অটো পর্যালোচনা চালু করুন</string>
     <string name="permission_unavailable">এই Harness অনুমতি প্রিসেট দেয় না</string>
     <string name="presets_current">বর্তমান প্রিসেট</string>
     <string name="presets_locked">সেশন শুরু হলে প্রিসেট স্থির হয়ে যায়। অন্যটি বাছতে নতুন সেশন শুরু করুন।</string>

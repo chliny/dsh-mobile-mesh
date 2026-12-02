@@ -206,6 +206,7 @@
     <string name="permission_read_only">อ่านอย่างเดียว</string>
     <string name="permission_workspace_write">เขียนในพื้นที่ทำงาน</string>
     <string name="permission_full_access">สิทธิ์เข้าถึงเต็มรูปแบบ</string>
+    <string name="permission_auto">การตรวจสอบอัตโนมัติ</string>
     <string name="questions_skip">ข้าม</string>
     <string name="questions_previous">ก่อนหน้า</string>
     <string name="questions_next">ถัดไป</string>
@@ -394,6 +395,10 @@
     <string name="permission_confirm_title">ให้สิทธิ์เข้าถึงเต็มรูปแบบหรือไม่</string>
     <string name="permission_confirm_body">เอเจนต์จะอ่านและเขียนได้ทุกที่บนคอมพิวเตอร์ที่รัน Harness และจะเลิกขออนุมัติ</string>
     <string name="permission_confirm_ack">ฉันเข้าใจความเสี่ยง</string>
+    <string name="permission_auto_confirm_title">เปิดใช้การตรวจสอบอัตโนมัติ (ทดลอง) หรือไม่?</string>
+    <string name="permission_auto_confirm_body">การตรวจสอบอัตโนมัติทำงานโดยไม่มีแซนด์บ็อกซ์ ก่อนการเรียกเครื่องมือเนทีฟและการเรียกภายใน PTC ทุกครั้ง โมเดลเดียวกับเอเจนต์ปัจจุบันจะตรวจสอบว่าควรอนุญาตหรือไม่ คุณจะอนุมัติหรือปฏิเสธทุกการเรียกที่โมเดลปฏิเสธ คุณลักษณะนี้ยังเป็นการทดลอง อาจอนุญาตหรือปฏิเสธการกระทำผิดพลาด และใช้โทเคนเพิ่มเติม</string>
+    <string name="permission_auto_confirm_ack">ฉันเข้าใจความเสี่ยงเหล่านี้และต้องการดำเนินการต่อ</string>
+    <string name="permission_auto_confirm_enable">เปิดใช้การตรวจสอบอัตโนมัติ</string>
     <string name="permission_unavailable">Harness นี้ไม่ได้เปิดเผยพรีเซ็ตสิทธิ์</string>
     <string name="presets_current">พรีเซ็ตปัจจุบัน</string>
     <string name="presets_locked">พรีเซ็ตจะถูกล็อกเมื่อเซสชันเริ่มแล้ว เริ่มเซสชันใหม่เพื่อเลือกพรีเซ็ตอื่น</string>

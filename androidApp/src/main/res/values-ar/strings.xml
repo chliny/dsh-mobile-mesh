@@ -206,6 +206,7 @@
     <string name="permission_read_only">للقراءة فقط</string>
     <string name="permission_workspace_write">الكتابة في مساحة العمل</string>
     <string name="permission_full_access">وصول كامل</string>
+    <string name="permission_auto">مراجعة تلقائية</string>
     <string name="questions_skip">تخطي</string>
     <string name="questions_previous">السابق</string>
     <string name="questions_next">التالي</string>
@@ -394,6 +395,10 @@
     <string name="permission_confirm_title">منح وصول كامل؟</string>
     <string name="permission_confirm_body">سيتمكن الوكيل من القراءة والكتابة في أي مكان على حاسوب Harness ولن يطلب الموافقة بعد الآن.</string>
     <string name="permission_confirm_ack">أدرك المخاطرة</string>
+    <string name="permission_auto_confirm_title">هل تريد تمكين المراجعة التلقائية (تجريبية)؟</string>
+    <string name="permission_auto_confirm_body">تعمل المراجعة التلقائية دون صندوق رمل. قبل كل استدعاء أداة أصلي واستدعاء داخلي لـ PTC، يراجع النموذج نفسه المستخدم للوكيل الحالي ما إذا كان ينبغي السماح به؛ وتوافق أنت على كل استدعاء يرفضه أو ترفضه. هذه الميزة تجريبية، وقد تسمح بإجراءات أو ترفضها خطأً، وتستهلك رموزًا إضافية.</string>
+    <string name="permission_auto_confirm_ack">أتفهم هذه المخاطر وأرغب في المتابعة</string>
+    <string name="permission_auto_confirm_enable">تمكين المراجعة التلقائية</string>
     <string name="permission_unavailable">لا يوفّر هذا الـ Harness إعدادات أذونات مسبقة</string>
     <string name="presets_current">الإعداد المسبق الحالي</string>
     <string name="presets_locked">يثبت الإعداد المسبق بمجرد بدء الجلسة. ابدأ جلسة جديدة لاختيار غيره.</string>

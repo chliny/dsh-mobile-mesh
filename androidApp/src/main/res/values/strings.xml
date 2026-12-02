@@ -368,11 +368,16 @@
     <string name="permission_read_only">Read Only</string>
     <string name="permission_workspace_write">Workspace Write</string>
     <string name="permission_full_access">Full access</string>
+    <string name="permission_auto">Auto review</string>
     <string name="permission_custom">Custom</string>
     <string name="permission_custom_hint">The current sandbox and approval settings match no preset.</string>
     <string name="permission_confirm_title">Grant full access?</string>
     <string name="permission_confirm_body">The agent will be able to read and write anywhere on the harness computer and will stop asking for approval.</string>
     <string name="permission_confirm_ack">I understand the risk</string>
+    <string name="permission_auto_confirm_title">Enable Auto review (experimental)?</string>
+    <string name="permission_auto_confirm_body">Auto review runs without a sandbox. Before every native tool call and PTC inner call, the same model as the current agent reviews whether to allow it; you approve or reject each call it denies. This feature is experimental, can falsely allow or deny actions, and uses additional tokens.</string>
+    <string name="permission_auto_confirm_ack">I understand these risks and want to continue</string>
+    <string name="permission_auto_confirm_enable">Enable Auto review</string>
     <string name="permission_unavailable">This harness does not expose permission presets</string>
     <string name="questions_skip">Skip</string>
     <string name="questions_previous">Previous</string>

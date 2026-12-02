@@ -93,28 +93,44 @@ internal fun PermissionMenu(
     }
 }
 
+/** The reserved experimental preset that runs without a sandbox under same-model review. */
+internal const val AUTO_REVIEW_PRESET = "auto"
+
+/** Picking a gated preset must pass a risk acknowledgement before it applies. */
+internal fun requiresPermissionConfirmation(value: String): Boolean =
+    value == FULL_ACCESS_PRESET || value == AUTO_REVIEW_PRESET
+
 @Composable
 internal fun permissionPresetLabel(value: String, wireName: String): String = when (value) {
     "read-only", "read_only" -> stringResource(R.string.permission_read_only)
     "workspace-write", "workspace_write" -> stringResource(R.string.permission_workspace_write)
     FULL_ACCESS_PRESET -> stringResource(R.string.permission_full_access)
+    // The auto-review integration advertises only its reserved id, so the Web client substitutes
+    // its own translated label; the app must not fall through to the raw id.
+    AUTO_REVIEW_PRESET -> stringResource(R.string.permission_auto)
     else -> wireName
 }
 
 /**
- * Full access removes the approval prompt for every subsequent tool call, so it takes a deliberate
- * acknowledgement rather than a single tap — the same gate the desktop client puts on it.
+ * Both gated presets weaken a safeguard for every subsequent tool call — full access stops asking
+ * for approval and auto review runs without a sandbox — so they take a deliberate acknowledgement
+ * rather than a single tap, the same gate the Web client puts on them.
  */
 @Composable
-internal fun FullAccessConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    var acknowledged by remember { mutableStateOf(false) }
+internal fun PermissionRiskConfirmDialog(preset: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    var acknowledged by remember(preset) { mutableStateOf(false) }
+    val auto = preset == AUTO_REVIEW_PRESET
+    val title = stringResource(if (auto) R.string.permission_auto_confirm_title else R.string.permission_confirm_title)
+    val description = stringResource(if (auto) R.string.permission_auto_confirm_body else R.string.permission_confirm_body)
+    val ackLabel = stringResource(if (auto) R.string.permission_auto_confirm_ack else R.string.permission_confirm_ack)
+    val enableLabel = stringResource(if (auto) R.string.permission_auto_confirm_enable else R.string.common_ok)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.permission_confirm_title)) },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.small)) {
                 Text(
-                    stringResource(R.string.permission_confirm_body),
+                    description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -126,7 +142,7 @@ internal fun FullAccessConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Uni
                 ) {
                     Checkbox(checked = acknowledged, onCheckedChange = { acknowledged = it })
                     Text(
-                        stringResource(R.string.permission_confirm_ack),
+                        ackLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -137,12 +153,12 @@ internal fun FullAccessConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Uni
             Button(
                 onClick = onConfirm,
                 enabled = acknowledged,
-                // Full access removes every approval prompt; the action keeps the danger colour.
+                // Both gated presets widen what runs unattended; the action keeps the danger colour.
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError,
                 ),
-            ) { Text(stringResource(R.string.common_ok)) }
+            ) { Text(enableLabel) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }

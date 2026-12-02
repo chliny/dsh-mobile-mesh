@@ -926,7 +926,7 @@ internal fun ChatScreen(
                 onDismiss = { sheet = null },
                 onPick = { value ->
                     sheet = null
-                    if (value == dev.dsh.mobile.mesh.core.wire.dto.FULL_ACCESS_PRESET) {
+                    if (requiresPermissionConfirmation(value)) {
                         permissionConfirmation = value
                     } else {
                         scope.launch { report(store.setPermissionPreset(value)) }
@@ -964,7 +964,8 @@ internal fun ChatScreen(
         null -> Unit
     }
     permissionConfirmation?.let { value ->
-        FullAccessConfirmDialog(
+        PermissionRiskConfirmDialog(
+            preset = value,
             onDismiss = { permissionConfirmation = null },
             onConfirm = {
                 permissionConfirmation = null
