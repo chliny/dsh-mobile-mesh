@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Unarchive
@@ -1537,8 +1536,9 @@ private fun SessionRowItem(
                     )
                 }
                 if (isPinned) {
+                    // A pin, not a favourite star: the row is pinned to the top of its workspace.
                     Icon(
-                        Icons.Filled.Star,
+                        Icons.Filled.PushPin,
                         contentDescription = stringResource(R.string.chatlist_pinned),
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(14.dp),
