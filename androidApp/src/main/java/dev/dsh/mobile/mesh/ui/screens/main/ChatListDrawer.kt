@@ -164,10 +164,53 @@ internal enum class ArchivedSessionFilter { HIDE, SHOW, ONLY }
 internal fun showWorkspaceHeader(grouping: SessionGrouping, archivedFilter: ArchivedSessionFilter): Boolean =
     grouping != SessionGrouping.FLAT && archivedFilter != ArchivedSessionFilter.ONLY
 
+/**
+ * Pins form one section above the whole list only in the single-list view.
+ *
+ * Every workspace view already has a container for its sessions, so a pin belongs at the top of the
+ * workspace that owns the session. Hoisting it into a global section would detach the row from that
+ * workspace, which is exactly what "pin" is not supposed to do there.
+ */
+internal fun hoistsPinsToGlobalSection(grouping: SessionGrouping): Boolean =
+    grouping == SessionGrouping.FLAT
+
 /** Keep the registry's manual order; recency is the only mode allowed to reorder rows. */
 internal fun orderedSessionRoots(rows: List<SessionRow>, byRecency: Boolean): List<SessionRow> =
     if (byRecency) rows.sortedWith(compareByDescending<SessionRow> { it.updatedAt }.thenByDescending { it.sessionId })
     else rows
+
+/**
+ * One group's rows in display order: pinned rows first in the Host's pin order, then the rest in the
+ * list's own order.
+ *
+ * The Host owns the pin ranking, so a pin outranks manual or recency order inside its group; pins of
+ * other groups are simply not present in [rows] and change nothing here.
+ */
+internal fun orderedPinnedFirst(
+    rows: List<SessionRow>,
+    pinOrder: List<String>,
+    byRecency: Boolean,
+): List<SessionRow> {
+    val rank = pinOrder.withIndex().associate { (index, sessionId) -> sessionId to index }
+    val (pinned, rest) = rows.partition { it.sessionId in rank }
+    return pinned.sortedBy { rank.getValue(it.sessionId) } + orderedSessionRoots(rest, byRecency)
+}
+
+/**
+ * A workspace's rows: its registered sessions that are visible roots.
+ *
+ * [hoistedPins] is non-empty only for the single list, where pins are rendered in a section of their
+ * own. In a workspace view a pinned session stays in its workspace, ranked first by
+ * [orderedPinnedFirst] — removing it here would be the bug, not the feature.
+ */
+internal fun workspaceRootRows(
+    sessionIds: List<String>,
+    byId: Map<String, SessionRow>,
+    nestedIds: Set<String>,
+    hoistedPins: Set<String>,
+): List<SessionRow> = sessionIds
+    .mapNotNull(byId::get)
+    .filterNot { it.sessionId in nestedIds || it.sessionId in hoistedPins }
 
 /**
  * Depth-first workspace tree, siblings in registry order.
@@ -344,10 +387,17 @@ fun ChatListDrawer(
         childrenByParent.values.flatten().mapTo(HashSet()) { it.sessionId }
     }
     val pinnedSet = pinnedIds.toSet()
+    // A pinned session is hoisted into one global section only in the single-list view; with
+    // workspaces on screen the pin ranks the row inside the workspace that owns it instead.
+    val hoistPinned = hoistsPinsToGlobalSection(grouping)
     // Empty workspaces remain actionable in the list (notably their New session shortcut).
     // Their order must also be movable before the first session is created.
-    val pinnedRoots = pinnedRootIds(pinnedIds, listable.mapTo(HashSet()) { it.sessionId }, nestedIds)
-        .mapNotNull(sessionsById::get)
+    val pinnedRoots = if (hoistPinned) {
+        pinnedRootIds(pinnedIds, listable.mapTo(HashSet()) { it.sessionId }, nestedIds)
+            .mapNotNull(sessionsById::get)
+    } else {
+        emptyList()
+    }
     // Every session between the open one and the root, so a subtree holding it opens by default.
     val openPath = remember(currentSessionId, sessionsById) {
         buildSet {
@@ -383,12 +433,15 @@ fun ChatListDrawer(
     // content lambda, so the old scan was O(sessions x workspace ids) on every redraw.
     val listableById = remember(listable) { listable.associateBy { it.sessionId } }
 
-    /** The root sessions a workspace header counts and lists: no subagents, no pinned duplicates. */
-    fun rootsOf(workspace: WorkspaceRow): List<SessionRow> = workspace.sessionIds
-        .mapNotNull(listableById::get)
-        .filterNot { it.sessionId in nestedIds || it.sessionId in pinnedSet }
+    /** The root sessions a workspace header counts and lists: no subagents, no hoisted pins. */
+    fun rootsOf(workspace: WorkspaceRow): List<SessionRow> = workspaceRootRows(
+        sessionIds = workspace.sessionIds,
+        byId = listableById,
+        nestedIds = nestedIds,
+        hoistedPins = if (hoistPinned) pinnedSet else emptySet(),
+    )
 
-    val workspaceRootCounts = remember(workspaces, listable, nestedIds, pinnedSet) {
+    val workspaceRootCounts = remember(workspaces, listable, nestedIds, pinnedSet, hoistPinned) {
         workspaces.associate { it.workspaceId to rootsOf(it).size }
     }
 
@@ -625,7 +678,7 @@ fun ChatListDrawer(
                     // Workspace expansion is persisted per workspace; session-child expansion
                     // remains a local UI choice and does not affect the workspace preference.
                     val isCollapsed = !isExpanded(workspace.workspaceId)
-                    val orderedRoots = orderedSessionRoots(roots, sortByRecency)
+                    val orderedRoots = orderedPinnedFirst(roots, pinnedIds, sortByRecency)
                     val page = (visiblePageByWorkspace[workspace.workspaceId] ?: 1).coerceAtLeast(1)
                     val pageRoots = orderedRoots.take(page * SESSION_PAGE_SIZE)
                     val hasMore = pageRoots.size < orderedRoots.size
@@ -688,15 +741,17 @@ fun ChatListDrawer(
                 }
 
                 // Sessions the harness never registered in a workspace, plus any subagent whose whole
-                // ancestry is archived or blank — those have no row left to nest under.
+                // ancestry is archived or blank — those have no row left to nest under. A hoisted
+                // pin is the single list's own section, so only that view removes it from here.
                 val ungrouped = listable.filter {
                     (grouping == SessionGrouping.FLAT || it.sessionId !in workspaceSessionIds) &&
-                        it.sessionId !in nestedIds && it.sessionId !in pinnedSet
+                        it.sessionId !in nestedIds &&
+                        !(hoistPinned && it.sessionId in pinnedSet)
                 }
                 if (archivedFilter != ArchivedSessionFilter.ONLY && ungrouped.isNotEmpty()) {
                     anyShown = true
                     item(key = "sessions-header") { ChatListSectionLabel(stringResource(R.string.chatlist_sessions)) }
-                    val flat = orderedSessionRoots(ungrouped, sortByRecency).flatMap { subtree(it) }
+                    val flat = orderedPinnedFirst(ungrouped, pinnedIds, sortByRecency).flatMap { subtree(it) }
                     items(flat, key = { it.first.sessionId }) { (session, depth) ->
                         Box(Modifier.animateItem()) {
                             SessionRowItem(
