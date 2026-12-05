@@ -158,7 +158,9 @@
     <string name="chat_process_hide">收起过程 · %1$d</string>
     <string name="chat_thinking">思考中</string>
     <string name="chat_deep_diving">深度求索中…</string>
-    <string name="chat_waiting_seconds">%1$d 秒</string>
+    <string name="chat_waiting_hours">%1$d小时</string>
+    <string name="chat_waiting_minutes">%1$d分</string>
+    <string name="chat_waiting_seconds">%1$d秒</string>
     <string name="chat_stopped">已停止</string>
     <string name="chat_stopped_aborted">回合已中止</string>
     <string name="chat_error_turn">回合失败</string>

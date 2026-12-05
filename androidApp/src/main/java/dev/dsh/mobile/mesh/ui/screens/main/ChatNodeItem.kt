@@ -586,7 +586,7 @@ private fun WaitingForModel(context: ChatNodeContext) {
     }
     ThinkingRow(
         summary = stringResource(R.string.chat_deep_diving),
-        elapsedLabel = stringResource(R.string.chat_waiting_seconds, elapsedSeconds),
+        elapsedLabel = elapsedDurationLabel(elapsedSeconds.toInt()),
         expanded = false,
         onToggle = null,
         streaming = true,

@@ -354,6 +354,32 @@ internal fun shouldShowTranscriptSkeleton(
 internal fun elapsedTurnSeconds(turnStartedAtMillis: Long, nowMillis: Long): Int =
     ((nowMillis - turnStartedAtMillis).coerceAtLeast(0L) / 1000L).toInt()
 
+/**
+ * Whole elapsed seconds split the way the web client's run clock prints them: hours from the
+ * first hour, minutes from the first minute, seconds always.
+ */
+internal data class ElapsedDuration(val hours: Int, val minutes: Int, val seconds: Int) {
+    val showsMinutes: Boolean get() = hours > 0 || minutes > 0
+}
+
+internal fun elapsedDuration(totalSeconds: Int): ElapsedDuration {
+    val total = totalSeconds.coerceAtLeast(0)
+    return ElapsedDuration(hours = total / 3600, minutes = (total / 60) % 60, seconds = total % 60)
+}
+
+/**
+ * Elapsed run time the way the web prints it — `1小时2分3秒`, not a bare `3723 秒`. The units are
+ * resources because locales differ on the separator: Chinese joins them directly, while the web
+ * client's English and Russian keep a trailing space after each unit.
+ */
+@Composable
+internal fun elapsedDurationLabel(totalSeconds: Int): String {
+    val elapsed = elapsedDuration(totalSeconds)
+    val hours = if (elapsed.hours > 0) stringResource(R.string.chat_waiting_hours, elapsed.hours) else ""
+    val minutes = if (elapsed.showsMinutes) stringResource(R.string.chat_waiting_minutes, elapsed.minutes) else ""
+    return hours + minutes + stringResource(R.string.chat_waiting_seconds, elapsed.seconds)
+}
+
 @Composable
 private fun WaitingForModelRow(turnStartedAtMillis: Long) {
     var elapsedSeconds by remember(turnStartedAtMillis) {
@@ -376,7 +402,7 @@ private fun WaitingForModelRow(turnStartedAtMillis: Long) {
         Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.chat_deep_diving), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.chat_waiting_seconds, elapsedSeconds), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(elapsedDurationLabel(elapsedSeconds), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

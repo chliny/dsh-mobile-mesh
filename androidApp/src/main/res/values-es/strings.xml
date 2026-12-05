@@ -684,7 +684,9 @@
     <string name="tool_expanded_body">Contenido expandido</string>
     <string name="apply_patch_partial">Aplicado parcialmente: el parche se detuvo antes de tiempo</string>
     <string name="chat_deep_diving">DeepSeek está trabajando…</string>
-    <string name="chat_waiting_seconds">%1$d s</string>
+    <string name="chat_waiting_hours">%1$dh\u0020</string>
+    <string name="chat_waiting_minutes">%1$dm\u0020</string>
+    <string name="chat_waiting_seconds">%1$ds</string>
     <string name="chat_feedback_sent">Comentarios enviados</string>
     <string name="settings_connections_export">Exportar conexiones</string>
     <string name="settings_connections_import">Importar conexiones</string>
