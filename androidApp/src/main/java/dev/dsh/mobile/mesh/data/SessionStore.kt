@@ -4490,6 +4490,23 @@ class SessionStore @Inject constructor(
     }
 
     /**
+     * Save the open root session's Agent Team selection.
+     *
+     * The Host owns the resulting `agentTeam.enabled` projection, so this never writes an
+     * optimistic local value: the details-page switch keeps its saved state until the projection
+     * frame arrives. The Host refuses a change from a descendant (`TEAM_LEAD_REQUIRED`), which
+     * surfaces as an ordinary failure; the UI does not offer the switch there at all.
+     */
+    suspend fun setAgentTeamEnabled(enabled: Boolean): CommandOutcome {
+        val sid = currentSessionId.value ?: return CommandOutcome.Failed("no open session")
+        val api = apiOrNull() ?: return CommandOutcome.Failed("not connected")
+        return when (val result = api.agentTeamSetEnabled(sid, enabled)) {
+            is RpcResult.Ok -> CommandOutcome.Ok(null)
+            is RpcResult.Err -> CommandOutcome.Failed(result.error.message)
+        }
+    }
+
+    /**
      * Stream the open session's log ZIP into [sink]. The caller owns [sink] and should close it;
      * the harness answers this as a plain attachment download, not an RPC.
      */

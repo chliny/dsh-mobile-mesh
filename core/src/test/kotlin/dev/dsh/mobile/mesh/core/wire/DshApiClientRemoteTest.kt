@@ -408,6 +408,21 @@ class DshApiClientRemoteTest {
     }
 
     @Test
+    fun `agent team selection posts the session and enabled flag to its own remote`() = runTest {
+        val transport = RecordingTransport { _, body ->
+            val rpcId = Json.parseToJsonElement(body).jsonObject["rpcId"]!!.jsonPrimitive.content
+            ok(rpcId, "null")
+        }
+        val result = client(transport).agentTeamSetEnabled("session-1", true)
+        assertEquals("/api/agentTeams/setEnabled", transport.lastPath)
+        val args = Json.parseToJsonElement(transport.lastBody!!).jsonObject["payload"]!!.jsonObject["args"]!!.jsonObject
+        assertEquals(setOf("agentId", "enabled"), args.keys)
+        assertEquals("session-1", args["agentId"]!!.jsonPrimitive.content)
+        assertEquals("true", args["enabled"]!!.jsonPrimitive.content)
+        assertTrue(result is RpcResult.Ok)
+    }
+
+    @Test
     fun `session reference candidates use the server supplied canonical mention`() = runTest {
         val mention = "@[Study](dsh-session:source-2)"
         val transport = RecordingTransport { _, body ->

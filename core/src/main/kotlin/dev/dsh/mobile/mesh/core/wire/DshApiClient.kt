@@ -1215,6 +1215,24 @@ private val ROUTE_SEGMENT = Regex("[A-Za-z][A-Za-z0-9._/-]*")
     suspend fun settingsCanOpenAgentPresetDirectory(): RpcResult<Boolean> =
         call("settings/canOpenAgentPresetDirectory", JsonObject(emptyMap()), Boolean.serializer())
 
+    // ------------------------------------------------------------------ agent teams
+
+    /**
+     * `agentTeams/setEnabled` — save a root Session's Team selection.
+     *
+     * The service answers void, so the caller reads the resulting value back from the Session's
+     * `agentTeam` projection instead of this reply.
+     */
+    suspend fun agentTeamSetEnabled(sessionId: String, enabled: Boolean): RpcResult<JsonElement> =
+        call(
+            "agentTeams/setEnabled",
+            args {
+                put("agentId", JsonPrimitive(sessionId))
+                put("enabled", JsonPrimitive(enabled))
+            },
+            JsonElement.serializer(),
+        )
+
     // ------------------------------------------------------------------ goals
 
     /** `goals/create` — create and arm a goal. */

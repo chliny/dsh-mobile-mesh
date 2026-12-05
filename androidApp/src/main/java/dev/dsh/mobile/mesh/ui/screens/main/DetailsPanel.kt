@@ -68,15 +68,18 @@ import dev.dsh.mobile.mesh.core.wire.dto.ContextBreakdownView
 import dev.dsh.mobile.mesh.core.wire.dto.ContextPressureView
 import dev.dsh.mobile.mesh.core.wire.dto.HostDescription
 import dev.dsh.mobile.mesh.core.wire.dto.JobView
+import dev.dsh.mobile.mesh.core.wire.dto.ModelSelectionProjection
 import dev.dsh.mobile.mesh.core.wire.dto.SessionAddress
 import dev.dsh.mobile.mesh.core.wire.dto.SessionModelsValue
 import dev.dsh.mobile.mesh.core.wire.dto.SessionStatsView
 import dev.dsh.mobile.mesh.core.wire.dto.SubagentListEntry
 import dev.dsh.mobile.mesh.core.wire.dto.TokenUsageView
 import dev.dsh.mobile.mesh.core.wire.dto.agentTeamView
+import dev.dsh.mobile.mesh.data.CommandOutcome
 import dev.dsh.mobile.mesh.data.SessionRow
 import dev.dsh.mobile.mesh.ui.components.ContextMeterDetail
 import dev.dsh.mobile.mesh.ui.components.AppToastHost
+import dev.dsh.mobile.mesh.ui.components.ToggleRow
 import dev.dsh.mobile.mesh.ui.components.startedStates
 import dev.dsh.mobile.mesh.ui.components.tickWhileVisible
 import dev.dsh.mobile.mesh.ui.components.StateDot
@@ -140,6 +143,7 @@ internal fun DetailsPanel(
     val breakdown by store.contextBreakdown.collectAsStateWithLifecycle()
     val pressure by store.contextPressure.collectAsStateWithLifecycle()
     val models by store.models.collectAsStateWithLifecycle()
+    val modelSelection by store.modelSelection.collectAsStateWithLifecycle()
     val agentPresets by store.agentPresets.collectAsStateWithLifecycle()
     val current = sessions.firstOrNull { it.sessionId == currentSessionId }
     // A followed projection is newer than the (possibly cached) session/list hint.
@@ -290,7 +294,15 @@ internal fun DetailsPanel(
                     JobsSection(jobs, store, scope, disclosures, jobKillRequestedLabel, jobKillFailedLabel, toast.second)
                     QueueSection(conv.queue, store)
                     SubagentsSection(subagents, sessions, onOpen = onOpenSubagent)
-                    AgentTeamSection(conv.projections["agentTeam"])
+                    AgentTeamSection(
+                        element = conv.projections["agentTeam"],
+                        isSubagent = current?.origin == "subagent" || currentAddress is SessionAddress.Subagent,
+                        live = current?.agentAvailable == true,
+                        modelSelection = modelSelection,
+                        store = store,
+                        scope = scope,
+                        showToast = toast.second,
+                    )
                     WorkflowSection(conv.nodes)
                     HostSection(hostInfo)
                 }
@@ -706,21 +718,73 @@ private fun SubagentsSection(
 }
 
 /**
- * The Host's Agent Team task board, read from the open Session's `agentTeam` projection.
+ * The Host's Agent Team selection and task board, read from the open Session's `agentTeam`
+ * projection.
  *
- * The Host owns every fact this section shows: the board order, each task's status, its saved owner
- * name, its blockers, the `ready` flag, and the advisory write-scope warnings. A task is therefore
- * rendered exactly as the Host published it — never re-sorted, filtered, re-derived, or completed
- * with an invented member. A Host that composes no Agent Team service publishes no `agentTeam` key,
- * so the section stays absent instead of showing an empty board.
+ * The Host owns every fact this section shows: the saved selection, the board order, each task's
+ * status, its saved owner name, its blockers, the `ready` flag, and the advisory write-scope
+ * warnings. A task is therefore rendered exactly as the Host published it — never re-sorted,
+ * filtered, re-derived, or completed with an invented member. A Host that composes no Agent Team
+ * service publishes no `agentTeam` key, so the section stays absent instead of showing an empty
+ * board, and a subagent Session gets no switch because Team mode belongs to the root.
+ *
+ * The switch mirrors the web model menu's entry: no optimistic update (the projection is the saved
+ * truth), locked while the Session is not live or a selection is saving, and turning it off after
+ * the Session has used a model goes through the same warning the web shows.
  */
 @Composable
-private fun AgentTeamSection(element: JsonElement?) {
+private fun AgentTeamSection(
+    element: JsonElement?,
+    isSubagent: Boolean,
+    live: Boolean,
+    modelSelection: ModelSelectionProjection?,
+    store: dev.dsh.mobile.mesh.data.SessionStore,
+    scope: kotlinx.coroutines.CoroutineScope,
+    showToast: (String) -> Unit,
+) {
     val team = remember(element) { agentTeamView(element) } ?: return
+    var pending by remember { mutableStateOf(false) }
+    var confirmDisable by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    // Team mode belongs to the root Session, and a Host that composes no Agent Team service
+    // publishes no projection, so the switch only exists for a root Session with that key.
+    val showSwitch = !isSubagent
+    // The web entry is likewise locked without a live Session or a readable model selection, and
+    // while a previous selection is still saving.
+    val switchEnabled = showSwitch && live && modelSelection != null && !pending
+    // Disabling after a turn has spent a model selection goes through the same warning as the web.
+    val confirmBeforeDisable = team.enabled && modelSelection?.lastUsed != null
     // Sessions without a Team still carry the registered projection; a board with no tasks and no
-    // recorded failure has nothing to tell the reader, so it earns no section.
-    if (team.tasks.isEmpty() && team.failure == null) return
+    // recorded failure has nothing to tell the reader, so it earns no section unless the switch
+    // above the board is offered.
+    if (!showSwitch && team.tasks.isEmpty() && team.failure == null) return
+    val selectMode: (Boolean) -> Unit = { enabled ->
+        pending = true
+        scope.launch {
+            try {
+                val outcome = store.setAgentTeamEnabled(enabled)
+                if (outcome is CommandOutcome.Failed) {
+                    showToast(context.getString(R.string.agent_team_mode_failed, outcome.message))
+                }
+            } finally {
+                pending = false
+            }
+        }
+    }
     DetailSection(stringResource(R.string.agent_team_title)) {
+        if (showSwitch) {
+            ToggleRow(
+                label = stringResource(R.string.agent_team_mode_label),
+                hint = stringResource(R.string.agent_team_mode_description),
+                checked = team.enabled,
+                enabled = switchEnabled,
+                onChange = {
+                    val enable = !team.enabled
+                    if (!enable && confirmBeforeDisable) confirmDisable = true
+                    else selectMode(enable)
+                },
+            )
+        }
         team.failure?.let { failure ->
             Text(
                 stringResource(R.string.agent_team_failure, failure),
@@ -778,6 +842,19 @@ private fun AgentTeamSection(element: JsonElement?) {
                 StatusBadge(text = agentTeamStatusLabel(task.status))
             }
         }
+    }
+    if (confirmDisable) {
+        ConfirmDialog(
+            title = stringResource(R.string.agent_team_disable_title),
+            body = stringResource(R.string.agent_team_disable_description) + "\n\n" +
+                stringResource(R.string.agent_team_disable_warning),
+            confirmLabel = stringResource(R.string.agent_team_disable_confirm),
+            onDismiss = { confirmDisable = false },
+            onConfirm = {
+                confirmDisable = false
+                selectMode(false)
+            },
+        )
     }
 }
 
