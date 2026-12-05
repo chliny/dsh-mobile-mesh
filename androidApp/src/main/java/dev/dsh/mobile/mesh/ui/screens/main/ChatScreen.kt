@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import dev.dsh.mobile.mesh.ui.media.sampleSizeFor
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dsh.mobile.mesh.core.session.ConversationSnapshot
+import dev.dsh.mobile.mesh.core.session.UserMessageNode
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionAnswer
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionAnswerItem
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionOption
@@ -89,6 +90,18 @@ internal fun conversationForSelectedSession(
     conversation: ConversationSnapshot?,
     sessionId: String?,
 ): ConversationSnapshot? = conversation?.takeIf { it.sessionId == sessionId }
+
+/**
+ * Whether the projection already holds a message the user sent.
+ *
+ * A new session's workspace draft is retired the moment it becomes a real conversation.
+ * [ConversationSnapshot.blank] cannot answer that: it is cleared as soon as the journal holds any
+ * record, and a fresh session already carries records that are not turns (its system prompt, for
+ * one). Injected model context folds to hidden context nodes, so only a user message means the
+ * user actually started the conversation.
+ */
+internal fun conversationStartedByUser(conversation: ConversationSnapshot?): Boolean =
+    conversation?.nodes?.any { it is UserMessageNode } == true
 
 @Composable
 internal fun ChatScreen(
@@ -171,11 +184,11 @@ internal fun ChatScreen(
 
     // New sessions are drafted per workspace, not per session id: the Host may hand back another
     // reusable blank session, and the session list removes this screen from composition entirely.
-    // The scope is frozen at first composition; only the projection reporting that the session
-    // already has a transcript retires the workspace draft. Merely losing the Host-side mapping
-    // (a blank session being replaced or the connection being prepared) must not discard it.
+    // The scope is frozen at first composition; only the session actually starting a turn retires
+    // the workspace draft. Merely losing the Host-side mapping (a blank session being replaced or
+    // the connection being prepared) must not discard it.
     val sessionStarted =
-        currentSession?.blank == false || visibleConversation?.blank == false
+        currentSession?.blank == false || conversationStartedByUser(visibleConversation)
     val initialNewSessionScope = remember(currentSessionId) {
         if (sessionStarted) null else currentSessionId?.let { newSessionDraftScopes[it] }
     }
