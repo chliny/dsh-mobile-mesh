@@ -351,6 +351,10 @@
     <string name="chatlist_workspace_delete">Remover espaço de trabalho</string>
     <string name="chatlist_workspace_delete_confirm">Remover este espaço de trabalho do Harness? A pasta e os registros de sessão permanecem intactos.</string>
     <string name="chatlist_workspace_new_session">Nova sessão aqui</string>
+    <string name="chatlist_workspace_archive_all">Arquivar todas as sessões</string>
+    <string name="chatlist_workspace_archive_all_confirm">Arquivar todas as sessões deste espaço de trabalho? As sessões que ainda estão em execução precisam ser paradas primeiro.</string>
+    <string name="chatlist_workspace_archive_all_active">Ainda há %1$d sessão(ões) em execução. Pare-as e arquive este espaço de trabalho novamente.</string>
+    <string name="chatlist_workspace_archive_all_unsupported">Este Host não permite arquivar um espaço de trabalho inteiro.</string>
     <string name="chatlist_needs_action">Precisa de você</string>
     <string name="chatlist_sort_title">Ordem</string>
     <string name="chatlist_view_options">Opções de visualização</string>

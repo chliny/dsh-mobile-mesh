@@ -109,6 +109,8 @@ import dev.dsh.mobile.mesh.core.wire.dto.TerminalEnvironment
 import dev.dsh.mobile.mesh.core.wire.dto.WebTerminalInfo
 import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceArchiveSessionRequest
 import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceArchiveValue
+import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceArchiveAllSessionsRequest
+import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceArchiveAllSessionsValue
 import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceUnarchiveSessionRequest
 import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceDirectoryListing
 import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceFileBytes
@@ -1167,6 +1169,18 @@ class DshApiClient(
      * session/seq, this cannot mistake an expired resource for an absent API. Other failures are
      * inconclusive and must not be interpreted as missing capability.
      */
+    /**
+     * `workspace/archiveAllSessions` — archives every unarchived Session of one Workspace.
+     *
+     * Refused as `workspace/sessions-active` without a write while any of them still runs. Harness
+     * 0.2.3 registered the route; older Hosts answer 404, which surfaces as `capability-unavailable`
+     * for the caller to read as "no such verb" rather than as a failed archive.
+     */
+    suspend fun workspaceArchiveAllSessions(
+        workspaceId: String,
+    ): RpcResult<WorkspaceArchiveAllSessionsValue> =
+        callRequest("workspace/archiveAllSessions", WorkspaceArchiveAllSessionsRequest(workspaceId))
+
 /** Compiled once: the probe route is validated on every call. */
 private val ROUTE_SEGMENT = Regex("[A-Za-z][A-Za-z0-9._/-]*")
 

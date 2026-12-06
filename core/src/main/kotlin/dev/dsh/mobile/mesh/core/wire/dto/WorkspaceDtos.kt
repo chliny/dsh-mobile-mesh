@@ -73,6 +73,17 @@ data class WorkspaceUnarchiveSessionRequest(
     @SerialName("sessionId") val sessionId: String,
 )
 
+/**
+ * Request payload of `workspace/archiveAllSessions` (harness 0.2.3).
+ *
+ * Older Hosts do not register the route at all, so a caller treats a 404 as "this generation has
+ * no such verb" rather than as a failure.
+ */
+@Serializable
+data class WorkspaceArchiveAllSessionsRequest(
+    @SerialName("workspaceId") val workspaceId: String,
+)
+
 /** Request payloads of optional `workspace/pinSession` and `workspace/unpinSession`. */
 @Serializable
 data class WorkspacePinSessionRequest(@SerialName("sessionId") val sessionId: String)
@@ -164,4 +175,17 @@ data class WorkspaceOrderValue(
 @Serializable
 data class WorkspaceArchiveValue(
     @SerialName("archivedSessionIds") val archivedSessionIds: List<String> = emptyList(),
+)
+
+/**
+ * Value of `workspace/archiveAllSessions`: the complete resulting archive set, plus the Sessions
+ * this call archived in Workspace order (empty when every member was already archived).
+ *
+ * The Host drops those Sessions' pins in the same durable write, so the archive set alone does not
+ * describe the new state — a caller mirroring pins must also clear the newly archived ones.
+ */
+@Serializable
+data class WorkspaceArchiveAllSessionsValue(
+    @SerialName("archivedSessionIds") val archivedSessionIds: List<String> = emptyList(),
+    @SerialName("newlyArchivedSessionIds") val newlyArchivedSessionIds: List<String> = emptyList(),
 )

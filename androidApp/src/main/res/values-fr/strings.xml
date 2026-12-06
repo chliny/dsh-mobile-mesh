@@ -353,6 +353,10 @@
     <string name="chatlist_workspace_delete">Retirer l’espace de travail</string>
     <string name="chatlist_workspace_delete_confirm">Retirer cet espace de travail du Harness ? Le dossier et ses journaux de session restent intacts.</string>
     <string name="chatlist_workspace_new_session">Nouvelle session ici</string>
+    <string name="chatlist_workspace_archive_all">Archiver toutes les sessions</string>
+    <string name="chatlist_workspace_archive_all_confirm">Archiver toutes les sessions de cet espace de travail ? Les sessions encore en cours doivent d’abord être arrêtées.</string>
+    <string name="chatlist_workspace_archive_all_active">%1$d session(s) sont encore en cours. Arrêtez-les, puis archivez à nouveau cet espace de travail.</string>
+    <string name="chatlist_workspace_archive_all_unsupported">Ce Host ne permet pas d’archiver un espace de travail entier.</string>
     <string name="chatlist_needs_action">Attend une action</string>
     <string name="chatlist_sort_title">Ordre</string>
     <string name="chatlist_view_options">Options d’affichage</string>

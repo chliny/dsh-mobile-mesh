@@ -387,6 +387,10 @@
     <string name="chatlist_workspace_delete">移除工作区</string>
     <string name="chatlist_workspace_delete_confirm">要从 Harness 中移除该工作区吗？文件夹及其会话日志不会被改动。</string>
     <string name="chatlist_workspace_new_session">在此新建会话</string>
+    <string name="chatlist_workspace_archive_all">归档全部会话</string>
+    <string name="chatlist_workspace_archive_all_confirm">归档此工作区内的全部会话？仍在运行的会话需要先停止。</string>
+    <string name="chatlist_workspace_archive_all_active">仍有 %1$d 个会话在运行，请先停止后再归档此工作区。</string>
+    <string name="chatlist_workspace_archive_all_unsupported">当前 Host 不支持归档整个工作区。</string>
     <string name="chatlist_needs_action">待处理</string>
     <string name="chatlist_sort_title">排序</string>
     <string name="chatlist_view_options">视图选项</string>

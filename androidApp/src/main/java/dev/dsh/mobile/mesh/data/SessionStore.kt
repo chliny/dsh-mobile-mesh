@@ -269,6 +269,30 @@ sealed interface QuestionOutcome {
     data class Unsent(val reason: String) : QuestionOutcome
 }
 
+/**
+ * What happened to "archive every session of this workspace".
+ *
+ * The three refusals are carried apart because each needs different words: a Host that never
+ * registered the verb is not the same problem as a workspace whose sessions are still running, and
+ * neither is a carrier failure.
+ */
+sealed interface ArchiveAllSessionsOutcome {
+    /** Archived; the archive set now carries the sessions and their pins are gone. */
+    data object Archived : ArchiveAllSessionsOutcome
+
+    /**
+     * Refused without a write because at least one member still has running work. [count] is how
+     * many the Host named, so the caller can say how much has to stop first.
+     */
+    data class SessionsActive(val count: Int) : ArchiveAllSessionsOutcome
+
+    /** This Host generation has no `workspace/archiveAllSessions` (harness before 0.2.3). */
+    data object Unsupported : ArchiveAllSessionsOutcome
+
+    /** Anything else; the Host's own text. */
+    data class Failed(val message: String) : ArchiveAllSessionsOutcome
+}
+
 /** Wire workspace -> renderable row, parsing the ISO-8601 stamp once at the boundary. */
 private fun WorkspaceView.toRow(): WorkspaceRow = WorkspaceRow(
     workspaceId = workspaceId,
@@ -2262,6 +2286,18 @@ class SessionStore @Inject constructor(
         }
     }
 
+    /**
+     * How many Sessions the Host's `workspace/sessions-active` refusal named.
+     *
+     * Read off `details.sessions` rather than off the message, which is Host-authored prose. An
+     * unreadable payload counts as one so the caller still says "a session is still running"
+     * instead of claiming the workspace was empty.
+     */
+    private fun activeSessionCount(details: JsonElement): Int {
+        val sessions = (details as? JsonObject)?.get("sessions") as? JsonArray ?: return 1
+        return sessions.size.coerceAtLeast(1)
+    }
+
     private fun setConnectionError(message: String?) {
         _connectionError.value = message
     }
@@ -3259,6 +3295,40 @@ class SessionStore @Inject constructor(
                 refreshSessions()
             }
             is RpcResult.Err -> setConnectionError(r.error.message)
+        }
+    }
+
+    /**
+     * Archive every unarchived Session of one Workspace, keeping the Workspace itself.
+     *
+     * Returns null when no harness is connected: the workspace verbs are silent no-ops in that
+     * state, and the drawer also has nothing to report. The two refusals worth words are carried
+     * apart from a carrier failure, which keeps the persistent connection banner for itself.
+     */
+    suspend fun archiveAllWorkspaceSessions(workspaceId: String): ArchiveAllSessionsOutcome? {
+        val api = apiOrNull() ?: return null
+        return when (val r = api.workspaceArchiveAllSessions(workspaceId)) {
+            is RpcResult.Ok -> {
+                val archived = r.value.newlyArchivedSessionIds.toSet()
+                setArchived(r.value.archivedSessionIds)
+                // The Host drops those pins in the same durable write, so mirroring the archive set
+                // alone would leave a pin pointing at a row that is no longer on the grouped list.
+                if (archived.isNotEmpty()) {
+                    _pinnedSessionIds.value = _pinnedSessionIds.value.filterNot { it in archived }
+                }
+                refreshSessions()
+                ArchiveAllSessionsOutcome.Archived
+            }
+            is RpcResult.Err -> when {
+                r.error.code == "capability-unavailable" -> ArchiveAllSessionsOutcome.Unsupported
+                r.error.code == "workspace/sessions-active" -> ArchiveAllSessionsOutcome.SessionsActive(
+                    activeSessionCount(r.error.details),
+                )
+                else -> {
+                    setConnectionError(r.error.message)
+                    ArchiveAllSessionsOutcome.Failed(r.error.message)
+                }
+            }
         }
     }
 

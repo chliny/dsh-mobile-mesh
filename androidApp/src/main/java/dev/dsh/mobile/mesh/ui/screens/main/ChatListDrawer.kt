@@ -91,6 +91,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,9 +103,11 @@ import dev.dsh.mobile.mesh.connection.ConnectionPhase
 import dev.dsh.mobile.mesh.core.wire.RpcResult
 import dev.dsh.mobile.mesh.core.wire.dto.DirectoryListing
 import dev.dsh.mobile.mesh.core.wire.dto.ForgeChangeRequestListState
+import dev.dsh.mobile.mesh.data.ArchiveAllSessionsOutcome
 import dev.dsh.mobile.mesh.data.SessionRow
 import dev.dsh.mobile.mesh.data.SessionStore
 import dev.dsh.mobile.mesh.data.WorkspaceRow
+import dev.dsh.mobile.mesh.ui.components.AppDialog
 import dev.dsh.mobile.mesh.ui.components.EmptyHero
 import dev.dsh.mobile.mesh.ui.components.FeatherIcons
 import dev.dsh.mobile.mesh.ui.components.StateDot
@@ -1189,6 +1192,8 @@ private fun WorkspaceHeader(
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var archivingAll by remember { mutableStateOf(false) }
+    var archiveAllNotice by remember { mutableStateOf<String?>(null) }
     val rotation by animateFloatAsState(
         targetValue = if (collapsed) 0f else 90f,
         animationSpec = DsAnimations.chevron,
@@ -1278,6 +1283,16 @@ private fun WorkspaceHeader(
                 menuOpen = false
                 renaming = true
             },
+            // Nothing to archive is not an action worth offering; an empty workspace would only
+            // tell the Host to do nothing and leave the user wondering whether it worked.
+            onArchiveAll = if (sessionCount > 0) {
+                {
+                    menuOpen = false
+                    archivingAll = true
+                }
+            } else {
+                null
+            },
             onDelete = {
                 menuOpen = false
                 deleting = true
@@ -1308,6 +1323,48 @@ private fun WorkspaceHeader(
             },
         )
     }
+    if (archivingAll) {
+        val context = LocalContext.current
+        ConfirmDialog(
+            title = stringResource(R.string.chatlist_workspace_archive_all),
+            body = stringResource(R.string.chatlist_workspace_archive_all_confirm),
+            confirmLabel = stringResource(R.string.common_archive),
+            onDismiss = { archivingAll = false },
+            onConfirm = {
+                archivingAll = false
+                scope.launch {
+                    archiveAllNotice = when (val outcome = store.archiveAllWorkspaceSessions(workspace.workspaceId)) {
+                        // The list refreshes by itself; the rows reappear under the archive section.
+                        ArchiveAllSessionsOutcome.Archived, null -> null
+                        // Nothing was written, so say what has to stop rather than leaving the
+                        // workspace looking untouched for no stated reason.
+                        is ArchiveAllSessionsOutcome.SessionsActive ->
+                            context.getString(R.string.chatlist_workspace_archive_all_active, outcome.count)
+                        ArchiveAllSessionsOutcome.Unsupported ->
+                            context.getString(R.string.chatlist_workspace_archive_all_unsupported)
+                        // The persistent banner already carries the Host's own message.
+                        is ArchiveAllSessionsOutcome.Failed -> null
+                    }
+                }
+            },
+        )
+    }
+    archiveAllNotice?.let { notice ->
+        AppDialog(
+            title = stringResource(R.string.chatlist_workspace_archive_all),
+            onDismiss = { archiveAllNotice = null },
+        ) {
+            Text(
+                notice,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(
+                onClick = { archiveAllNotice = null },
+                modifier = Modifier.align(Alignment.End),
+            ) { Text(stringResource(R.string.common_ok)) }
+        }
+    }
 }
 
 @Composable
@@ -1316,6 +1373,7 @@ private fun WorkspaceMenu(
     onDismiss: () -> Unit,
     onNewSession: () -> Unit,
     onRename: () -> Unit,
+    onArchiveAll: (() -> Unit)?,
     onDelete: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -1326,6 +1384,15 @@ private fun WorkspaceMenu(
         ChatListMenuItem(stringResource(R.string.chatlist_workspace_rename), Icons.Filled.Edit) {
             onDismiss()
             onRename()
+        }
+        onArchiveAll?.let { archiveAll ->
+            ChatListMenuItem(
+                stringResource(R.string.chatlist_workspace_archive_all),
+                Icons.Filled.Archive,
+            ) {
+                onDismiss()
+                archiveAll()
+            }
         }
         HorizontalDivider()
         ChatListMenuItem(stringResource(R.string.chatlist_workspace_delete), Icons.Filled.Delete, danger = true) {

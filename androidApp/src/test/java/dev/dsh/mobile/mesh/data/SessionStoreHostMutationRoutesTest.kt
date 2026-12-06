@@ -87,6 +87,10 @@ class SessionStoreHostMutationRoutesTest {
         var legacyDeleteValue: String? = null
         var onPost: suspend (String) -> Unit = {}
         var conflictWithUpdatedHistoricalRow = false
+        var archiveAllValue: String? = null
+
+        /** The `error` object of a business refusal, e.g. `workspace/sessions-active`. */
+        var archiveAllError: String? = null
 
         override suspend fun post(path: String, body: String): RpcHttpResponse {
             paths += path
@@ -107,6 +111,15 @@ class SessionStoreHostMutationRoutesTest {
                             """{"id":"task-1","code":"schedule_conflict"}"""
                         } else editValue
                     } else editValue
+                }
+                "/api/workspace/archiveAllSessions" -> {
+                    archiveAllError?.let { error ->
+                        return RpcHttpResponse(
+                            200,
+                            """{"type":"server-response","rpcId":"$rpcId","result":{"ok":false,"error":$error}}""",
+                        )
+                    }
+                    archiveAllValue
                 }
                 "/api/schedule/update" -> legacyUpdateValue ?: throw RpcTransportException(404, "not found")
                 "/api/schedule/delete" -> legacyDeleteValue ?: throw RpcTransportException(404, "not found")
@@ -404,5 +417,50 @@ class SessionStoreHostMutationRoutesTest {
 
         assertEquals("boom", instance.connectionError.value)
         Mockito.verify(api, Mockito.never()).subagentInterrupt(Mockito.anyString(), Mockito.anyString())
+    }
+
+    // ------------------------------------------------------- whole-workspace archive
+
+    @Test
+    fun `archive all posts one workspace call and installs the host archive set`() = runBlocking<Unit> {
+        val transport = RecordingTransport().apply {
+            archiveAllValue = """{"archivedSessionIds":["s1","s2"],"newlyArchivedSessionIds":["s1","s2"]}"""
+        }
+        val instance = newStore(DshApiClient(transport))
+
+        val outcome = instance.archiveAllWorkspaceSessions("w1")
+
+        assertEquals(ArchiveAllSessionsOutcome.Archived, outcome)
+        assertEquals("/api/workspace/archiveAllSessions", transport.paths.first())
+        assertEquals(setOf("s1", "s2"), instance.archivedSessionIds.value)
+    }
+
+    @Test
+    fun `archive all reports the active sessions the host named without archiving any`() = runBlocking<Unit> {
+        val transport = RecordingTransport().apply {
+            archiveAllError =
+                """{"code":"workspace/sessions-active","message":"2 sessions are active",""" +
+                    """"details":{"workspaceId":"w1",""" +
+                    """"sessions":[{"sessionId":"s1","activity":[]},{"sessionId":"s2","activity":[]}]}}"""
+        }
+        val instance = newStore(DshApiClient(transport))
+
+        val outcome = instance.archiveAllWorkspaceSessions("w1")
+
+        assertEquals(ArchiveAllSessionsOutcome.SessionsActive(2), outcome)
+        assertTrue(instance.archivedSessionIds.value.isEmpty())
+        // A refusal the Host stated is not a carrier fault, so it must not raise the banner.
+        assertNull(instance.connectionError.value)
+    }
+
+    @Test
+    fun `archive all on a host without the route is unsupported rather than a failure`() = runBlocking<Unit> {
+        val transport = RecordingTransport()
+        val instance = newStore(DshApiClient(transport))
+
+        val outcome = instance.archiveAllWorkspaceSessions("w1")
+
+        assertEquals(ArchiveAllSessionsOutcome.Unsupported, outcome)
+        assertNull(instance.connectionError.value)
     }
 }

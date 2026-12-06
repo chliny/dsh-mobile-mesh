@@ -351,6 +351,10 @@
     <string name="chatlist_workspace_delete">นำเวิร์กสเปซออก</string>
     <string name="chatlist_workspace_delete_confirm">นำเวิร์กสเปซนี้ออกจาก Harness หรือไม่ โฟลเดอร์และบันทึกเซสชันจะไม่ถูกแตะต้อง</string>
     <string name="chatlist_workspace_new_session">เซสชันใหม่ที่นี่</string>
+    <string name="chatlist_workspace_archive_all">เก็บทุกเซสชันเข้าคลัง</string>
+    <string name="chatlist_workspace_archive_all_confirm">เก็บทุกเซสชันในเวิร์กสเปซนี้เข้าคลังหรือไม่? เซสชันที่ยังทำงานอยู่ต้องหยุดก่อน</string>
+    <string name="chatlist_workspace_archive_all_active">ยังมี %1$d เซสชันที่กำลังทำงานอยู่ หยุดก่อนแล้วจึงเก็บเวิร์กสเปซนี้เข้าคลังอีกครั้ง</string>
+    <string name="chatlist_workspace_archive_all_unsupported">Host นี้ไม่รองรับการเก็บเวิร์กสเปซทั้งแห่งเข้าคลัง</string>
     <string name="chatlist_needs_action">รอคุณอยู่</string>
     <string name="chatlist_sort_title">การเรียงลำดับ</string>
     <string name="chatlist_view_options">ตัวเลือกมุมมอง</string>
