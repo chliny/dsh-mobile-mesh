@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -304,7 +305,7 @@ private fun ForgeThreadRow(thread: ForgeReviewThread, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ForgeThreadCommentRow(
+internal fun ForgeThreadCommentRow(
     comment: ForgeReviewComment,
     editing: Boolean,
     editBody: String,
@@ -387,7 +388,11 @@ private fun ForgeThreadCommentRow(
                 }
             }
         } else {
-            MarkdownText(comment.body, modifier = Modifier.fillMaxWidth())
+            // Review bodies are Markdown written in the browser; the sheet is its own window with no
+            // enclosing selection scope, so the body needs its own container to be copied.
+            SelectionContainer {
+                MarkdownText(comment.body, modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 }

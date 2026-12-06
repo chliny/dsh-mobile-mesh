@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -115,25 +117,45 @@ internal fun JobsSheet(
                         )
                     }
                     if (selectedId == job.id) {
-                        val output = outputById[job.id]
-                        Column(Modifier.fillMaxWidth().padding(start = DsSpacing.large, bottom = DsSpacing.small)) {
-                            if (output?.gapBefore == true) {
-                                Text(stringResource(R.string.jobs_output_gap), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            if (output?.lossy == true) {
-                                Text(stringResource(R.string.jobs_output_lossy), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            output?.error?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            output?.text?.takeIf { it.isNotEmpty() }?.let { text ->
-                                Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
+                        JobOutputBlock(
+                            output = outputById[job.id],
+                            errorColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             // Settled jobs with no retained output still expose the Host's final reason.
-                            if (!canObserveJob(job)) job.detail?.let {
-                                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+                            fallbackDetail = job.detail?.takeIf { !canObserveJob(job) },
+                        )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * One job's Host output, rendered where the reader can long-press and copy it.
+ *
+ * The jobs sheet and the details page show the same bytes, so both use this block; the scroll
+ * container stays outside its selection scope, the arrangement the rest of the app follows.
+ */
+@Composable
+internal fun JobOutputBlock(
+    output: JobOutputSnapshot?,
+    errorColor: Color,
+    fallbackDetail: String? = null,
+) {
+    SelectionContainer {
+        Column(Modifier.fillMaxWidth().padding(start = DsSpacing.large, bottom = DsSpacing.small)) {
+            if (output?.gapBefore == true) {
+                Text(stringResource(R.string.jobs_output_gap), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (output?.lossy == true) {
+                Text(stringResource(R.string.jobs_output_lossy), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            output?.error?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = errorColor) }
+            output?.text?.takeIf { it.isNotEmpty() }?.let { text ->
+                Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            fallbackDetail?.let {
+                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

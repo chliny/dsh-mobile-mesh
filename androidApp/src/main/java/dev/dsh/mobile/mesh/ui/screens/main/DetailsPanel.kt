@@ -591,40 +591,10 @@ private fun JobsSection(
                     }
                 }
                 if (expanded) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = DsSpacing.large, bottom = DsSpacing.small),
-                    ) {
-                        if (output?.gapBefore == true) {
-                            Text(
-                                stringResource(R.string.jobs_output_gap),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (output?.lossy == true) {
-                            Text(
-                                stringResource(R.string.jobs_output_lossy),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        output?.error?.let {
-                            Text(
-                                it,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                        output?.text?.takeIf { it.isNotEmpty() }?.let {
-                            Text(
-                                it,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    JobOutputBlock(
+                        output = output,
+                        errorColor = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         }
