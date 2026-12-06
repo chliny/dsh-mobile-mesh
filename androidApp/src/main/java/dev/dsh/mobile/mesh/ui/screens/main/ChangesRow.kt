@@ -3,6 +3,7 @@ package dev.dsh.mobile.mesh.ui.screens.main
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.ChangesDiff
 import dev.dsh.mobile.mesh.core.wire.dto.ChangesDiffHunk
 import dev.dsh.mobile.mesh.ui.components.DisclosureRow
 import dev.dsh.mobile.mesh.ui.components.KodeViewCode
+import dev.dsh.mobile.mesh.ui.components.TextMateCodeHighlighter
 import dev.dsh.mobile.mesh.ui.components.rememberSharedTextMateHighlighter
 import dev.dsh.mobile.mesh.ui.components.textMateGrammarAsset
 
@@ -154,35 +156,14 @@ internal fun ChangedFileRow(store: dev.dsh.mobile.mesh.data.SessionStore, sessio
         if (expanded) when (val value = diff) {
             is ChangesDiff.Text -> {
                 val plan = remember(value, full) { buildDiffHighlightPlan(value.hunks, if (full) Int.MAX_VALUE else 12) }
-                plan.lines.forEach { line ->
-                    val markerColor = when (line.marker) {
-                        '+' -> statusColors.success
-                        '-' -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    val background = when (line.marker) {
-                        '+' -> statusColors.successContainer
-                        '-' -> statusColors.dangerContainer
-                        else -> MaterialTheme.colorScheme.surfaceVariant
-                    }
-                    Row(Modifier.fillMaxWidth().padding(start = 24.dp).background(background)) {
-                        Text("${line.marker ?: ' '} ", style = MaterialTheme.typography.bodySmall, color = markerColor)
-                        CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface)) {
-                            KodeViewCode(
-                                code = line.source,
-                                pathOrLanguage = value.path,
-                                textMate = textMate,
-                                chunks = plan.chunks,
-                                chunkIndex = line.chunkIndex,
-                                resetAt = plan.resetAt,
-                                diffMarkers = plan.markers,
-                                sourceVersion = value,
-                                darkMode = darkMode,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
+                ChangedDiffLines(
+                    plan = plan,
+                    path = value.path,
+                    textMate = textMate,
+                    darkMode = darkMode,
+                    sourceVersion = value,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             is ChangesDiff.Unavailable -> Text(value.kind, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp))
             null -> if (loading || error != null) Text(
@@ -190,6 +171,58 @@ internal fun ChangedFileRow(store: dev.dsh.mobile.mesh.data.SessionStore, sessio
                 style = MaterialTheme.typography.labelSmall,
                 modifier = Modifier.padding(start = 24.dp),
             )
+        }
+    }
+}
+
+/**
+ * One changed file's unified diff lines.
+ *
+ * The selection boundary is the code block itself: the full-diff page and the transcript put no
+ * SelectionContainer around this content, so without one a long press on a line never painted a
+ * selection and the source could not be copied out of the diff. The scroll container stays outside
+ * the selection scope, the same arrangement the file preview uses.
+ */
+@Composable
+internal fun ChangedDiffLines(
+    plan: DiffHighlightPlan,
+    path: String,
+    textMate: TextMateCodeHighlighter?,
+    darkMode: Boolean,
+    sourceVersion: Any?,
+    modifier: Modifier = Modifier,
+) {
+    SelectionContainer(modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            plan.lines.forEach { line ->
+                val markerColor = when (line.marker) {
+                    '+' -> statusColors.success
+                    '-' -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val background = when (line.marker) {
+                    '+' -> statusColors.successContainer
+                    '-' -> statusColors.dangerContainer
+                    else -> MaterialTheme.colorScheme.surfaceVariant
+                }
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp).background(background)) {
+                    Text("${line.marker ?: ' '} ", style = MaterialTheme.typography.bodySmall, color = markerColor)
+                    CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface)) {
+                        KodeViewCode(
+                            code = line.source,
+                            pathOrLanguage = path,
+                            textMate = textMate,
+                            chunks = plan.chunks,
+                            chunkIndex = line.chunkIndex,
+                            resetAt = plan.resetAt,
+                            diffMarkers = plan.markers,
+                            sourceVersion = sourceVersion,
+                            darkMode = darkMode,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -85,7 +86,7 @@ import dev.dsh.mobile.mesh.ui.rememberForgeStore
 import kotlinx.coroutines.launch
 
 /** One same-side, same-hunk line range the reader is building. */
-private data class ForgeLineSelection(
+internal data class ForgeLineSelection(
     val side: String,
     val anchor: Int,
     val end: Int,
@@ -734,7 +735,7 @@ private fun forgeTextLines(text: String): List<String> {
 }
 
 @Composable
-private fun ForgeDiffLineRow(
+internal fun ForgeDiffLineRow(
     row: ForgeDiffRow,
     code: String,
     path: String,
@@ -772,12 +773,17 @@ private fun ForgeDiffLineRow(
             color = markerColor,
             modifier = Modifier.width(12.dp),
         )
+        // Selection is scoped to the code itself: the gutter stays a tap target for picking the
+        // line range to comment on, and without this container the code could not be long-pressed
+        // and copied out of the diff.
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurface)) {
-            KodeViewCode(
-                code = code,
-                pathOrLanguage = path,
-                modifier = Modifier.weight(1f).padding(end = 4.dp),
-            )
+            SelectionContainer(modifier = Modifier.weight(1f)) {
+                KodeViewCode(
+                    code = code,
+                    pathOrLanguage = path,
+                    modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
+                )
+            }
         }
     }
 }
