@@ -79,6 +79,17 @@ class SessionSummaryCompatibilityTest {
     }
 
     @Test
+    fun `fork request omits the side-conversation origin an older host rejects`() {
+        val encoded = encodeToJsonElement(
+            SessionForkRequest.serializer(),
+            SessionForkRequest(sessionId = "s1"),
+        ).jsonObject
+        // The field arrived with harness 0.2.3, and an older host fails the whole request on an
+        // undeclared member rather than ignoring it, so it must stay absent unless asked for.
+        assertFalse(encoded.containsKey("origin"))
+    }
+
+    @Test
     fun `projection value serializes the current response discriminator`() {
         val value = SessionProjectionsValue(asOfSeq = 8, values = mapOf("x" to JsonPrimitive(true)))
         val encoded = encodeToJsonElement(SessionProjectionsValue.serializer(), value).jsonObject

@@ -90,10 +90,12 @@ data class HostCreateDirectoryValue(
 )
 
 /**
- * Named arguments of `session/openWorkspacePath`.
+ * Named arguments of `desktopFiles/open`, and of its legacy spelling `session/openWorkspacePath`.
  *
- * The current Host verifies a path through its filesystem mapping before native opening;
- * it no longer accepts a sessionId in this request. The action selects open or reveal.
+ * The Host verifies a path through its filesystem mapping before native opening; the request
+ * has no sessionId. The action selects open or reveal. Harness 0.2.3 moved the native-opener
+ * routes out of the `session` namespace into `desktopFiles` without changing this shape, so one
+ * DTO serves both generations.
  */
 @Serializable
 data class SessionOpenWorkspacePathRequest(
@@ -103,7 +105,7 @@ data class SessionOpenWorkspacePathRequest(
     @SerialName("application") val application: String? = null,
 )
 
-/** Value of `session/openWorkspacePath`. */
+/** Value of `desktopFiles/open` and `session/openWorkspacePath`. */
 @Serializable
 data class HostOpenPathValue(
     @SerialName("opened") val opened: Boolean = true,

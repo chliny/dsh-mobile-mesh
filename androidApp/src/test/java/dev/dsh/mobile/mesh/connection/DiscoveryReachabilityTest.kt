@@ -51,4 +51,46 @@ class DiscoveryReachabilityTest {
         assertTrue(status is HostProbe.Reachable)
         assertNull((status as HostProbe.Reachable).description)
     }
+
+    /**
+     * Harness 0.2.3 removed `session/canOpenWorkspacePath`; a Host of that generation answers
+     * only `desktopFiles/canOpen`. Reading the old route's 404 as "not a harness" would have
+     * reported every current Host as the wrong server at the point the user is choosing one.
+     */
+    @Test
+    fun `a host that only serves the current probe route is still reachable`() = runBlocking {
+        val harness = MockHarness()
+        harness.missingRoutes.add("session/canOpenWorkspacePath")
+        val port = harness.start()
+        try {
+            assertTrue(probe(harness, port) is ProbeOutcome.Reachable)
+        } finally {
+            harness.stop()
+        }
+    }
+
+    @Test
+    fun `a host that serves neither probe route is not a harness`() = runBlocking {
+        val harness = MockHarness()
+        harness.missingRoutes.add("session/canOpenWorkspacePath")
+        harness.missingRoutes.add("desktopFiles/canOpen")
+        val port = harness.start()
+        try {
+            assertTrue(probe(harness, port) is ProbeOutcome.NotAHarness)
+        } finally {
+            harness.stop()
+        }
+    }
+
+    private suspend fun probe(harness: MockHarness, port: Int): ProbeOutcome {
+        val http = OkHttpClient()
+        val discovery = DiscoveryEngine(HarnessClientFactory(http, HarnessSessionStore(unusedPreferences(), http)))
+        return discovery.probeOutcome("127.0.0.1", port, ProbeTimeouts.Manual)
+    }
+
+    private fun unusedPreferences(): DataStore<Preferences> = object : DataStore<Preferences> {
+        override val data: Flow<Preferences> = flowOf(emptyPreferences())
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+            error("anonymous probe must not read or write sessions")
+    }
 }

@@ -387,11 +387,93 @@ class DshApiClientRemoteTest {
             val rpcId = Json.parseToJsonElement(body).jsonObject["rpcId"]!!.jsonPrimitive.content
             ok(rpcId, """{"opened":true}""")
         }
-        client(transport).sessionOpenWorkspacePath("/home/work/report.txt", action = "reveal")
+        client(transport).openHostPath("/home/work/report.txt", action = "reveal")
         val request = Json.parseToJsonElement(transport.lastBody!!).jsonObject["payload"]!!
             .jsonObject["args"]!!.jsonObject["request"]!!.jsonObject
         assertEquals(setOf("path", "action"), request.keys)
         assertEquals("reveal", request["action"]!!.jsonPrimitive.content)
+        // Harness 0.2.3 moved the native opener out of the `session` namespace.
+        assertEquals("/api/desktopFiles/open", transport.lastPath)
+    }
+
+    @Test
+    fun `native path open falls back to the legacy session route when desktopFiles is absent`() = runTest {
+        val paths = mutableListOf<String>()
+        val transport = RecordingTransport { path, body ->
+            paths.add(path)
+            if (path == "/api/desktopFiles/open") throw RpcTransportException(404, "carrier returned HTTP 404")
+            val rpcId = Json.parseToJsonElement(body).jsonObject["rpcId"]!!.jsonPrimitive.content
+            ok(rpcId, """{"opened":true}""")
+        }
+        val result = client(transport).openHostPath("/home/work/report.txt")
+        assertEquals(listOf("/api/desktopFiles/open", "/api/session/openWorkspacePath"), paths)
+        assertTrue((result as RpcResult.Ok).value.opened)
+    }
+
+    @Test
+    fun `a failing desktopFiles opener is not retried on the legacy route`() = runTest {
+        val paths = mutableListOf<String>()
+        val transport = RecordingTransport { path, body ->
+            paths.add(path)
+            if (path == "/api/desktopFiles/open") {
+                val rpcId = Json.parseToJsonElement(body).jsonObject["rpcId"]!!.jsonPrimitive.content
+                RpcHttpResponse(
+                    status = 200,
+                    body = """{"type":"server-response","rpcId":"$rpcId","result":{"ok":false,""" +
+                        """"error":{"code":"gateway/bad-request","message":"Path has no verified Host path"}}}""",
+                )
+            } else {
+                val rpcId = Json.parseToJsonElement(body).jsonObject["rpcId"]!!.jsonPrimitive.content
+                ok(rpcId, """{"opened":true}""")
+            }
+        }
+        val result = client(transport).openHostPath("/etc/shadow")
+        // Only a 404 says the route is absent. A refusal from a route that exists must reach the
+        // caller, or a Host that intentionally rejected the path would be asked again elsewhere.
+        assertEquals(listOf("/api/desktopFiles/open"), paths)
+        assertEquals("gateway/bad-request", (result as RpcResult.Err).error.code)
+    }
+
+    @Test
+    fun `desktop availability falls back to the legacy route a pre-0_2_3 host serves`() = runTest {
+        val paths = mutableListOf<String>()
+        val transport = RecordingTransport { path, body ->
+            paths.add(path)
+            if (path == "/api/desktopFiles/canOpen") throw RpcTransportException(404, "carrier returned HTTP 404")
+            val rpcId = Json.parseToJsonElement(body).jsonObject["rpcId"]!!.jsonPrimitive.content
+            ok(rpcId, "true")
+        }
+        val result = client(transport).canOpenHostDesktop()
+        assertEquals(listOf("/api/desktopFiles/canOpen", "/api/session/canOpenWorkspacePath"), paths)
+        assertTrue((result as RpcResult.Ok).value)
+    }
+
+    @Test
+    fun `desktop availability never reads a transport failure as a missing route`() = runTest {
+        val paths = mutableListOf<String>()
+        val transport = RecordingTransport { path, _ ->
+            paths.add(path)
+            throw RpcTransportException(401, "harness has no browser session for this client (HTTP 401)")
+        }
+        val result = client(transport).canOpenHostDesktop()
+        // A 401 is about the caller, not about the route: falling through to the legacy spelling
+        // would turn one authentication refusal into two identical ones.
+        assertEquals(listOf("/api/desktopFiles/canOpen"), paths)
+        assertEquals("unauthenticated", (result as RpcResult.Err).error.code)
+    }
+
+    @Test
+    fun `model catalog falls back to the legacy session route when models is absent`() = runTest {
+        val paths = mutableListOf<String>()
+        val transport = RecordingTransport { path, body ->
+            paths.add(path)
+            if (path == "/api/models/catalog") throw RpcTransportException(404, "carrier returned HTTP 404")
+            val rpcId = Json.parseToJsonElement(body).jsonObject["rpcId"]!!.jsonPrimitive.content
+            ok(rpcId, """{"default":{"provider":"p","model":"m"},"groups":[],"failures":[]}""")
+        }
+        val result = client(transport).modelCatalog()
+        assertEquals(listOf("/api/models/catalog", "/api/session/modelCatalog"), paths)
+        assertEquals("m", (result as RpcResult.Ok).value.default.model)
     }
 
     @Test

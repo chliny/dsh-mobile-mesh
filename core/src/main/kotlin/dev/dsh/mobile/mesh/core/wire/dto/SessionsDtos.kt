@@ -38,7 +38,14 @@ data class SessionSummary(
     @SerialName("blank") val blank: Boolean,
     /** fork/spawn lineage; absent for root sessions. */
     @SerialName("parentSessionId") val parentSessionId: String? = null,
-    /** Coarse durable origin used by navigation surfaces; never proves resumability. */
+    /**
+     * Coarse durable origin used by navigation surfaces; never proves resumability.
+     *
+     * `"subagent"` for a delegated child and `"side"` for a side conversation (harness 0.2.3).
+     * Both are `undefined`-filtered out of `session/list` upstream, so a row carrying either is
+     * unexpected; either way only `"subagent"` means the subagent transcript routes apply, which
+     * is why callers compare against that literal instead of testing for non-null.
+     */
     @SerialName("origin") val origin: String? = null,
     /** Session working directory (header.cwd passthrough); absent when unrecorded. */
     @SerialName("cwd") val cwd: String? = null,
@@ -380,6 +387,14 @@ data class SessionForkRequest(
     @SerialName("atSeq") val atSeq: Int? = null,
     /** Optional newer-Host migration preflight; null preserves the Host default and legacy behavior. */
     @SerialName("allowMigration") val allowMigration: Boolean? = null,
+    /**
+     * Child classification; `"side"` records a side conversation whose `parentSessionId` is
+     * [sessionId]. Absent creates an ordinary Session.
+     *
+     * Always left null by this client: the field arrived in harness 0.2.3, and a Host older than
+     * that rejects an undeclared request member rather than ignoring it.
+     */
+    @SerialName("origin") val origin: String? = null,
 )
 
 /** Request payload of `session.models`. */
@@ -599,11 +614,13 @@ data class SessionCancelValue(
 )
 
 /**
- * Value of `session/modelCatalog` — every currently routable model for a host generation.
+ * Value of `models/catalog`, and of its legacy spelling `session/modelCatalog` — every currently
+ * routable model for a host generation.
  *
- * Replaces both `session.models` and `llm.models`. It is not session-specific despite living in
- * the session namespace: the catalog belongs to the host generation, and a per-session current
- * selection is read from that session's projections instead.
+ * Replaces both `session.models` and `llm.models`. It is not session-specific despite having
+ * lived in the session namespace through harness 0.2.2: the catalog belongs to the host
+ * generation, and a per-session current selection is read from that session's projections
+ * instead. Harness 0.2.3 moved the route to the `models` namespace without changing this shape.
  */
 @Serializable
 data class ModelCatalog(

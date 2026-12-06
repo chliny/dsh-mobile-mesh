@@ -93,9 +93,11 @@ DeepSeek Harness can execute commands and read or write files on its host. Any c
 
 ## Compatibility and protocol baseline
 
-Currently compatible up to DeepSeek Harness `v0.2.3-alpha.2` (`4b399c39a6`).
+Currently compatible up to DeepSeek Harness `v0.2.3-alpha.4` (`da0d984253`).
 
 The app does not assume capabilities from a version number: on connection it probes the Host's interfaces to decide whether a capability is available and which generation of interface to use, and it keeps working with older Hosts.
+
+Harness 0.2.3 moved the model catalog and native-desktop routes out of the `session` namespace; the client asks the new route first and falls back to the old spelling only when the Host answers 404.
 
 ## Project structure
 

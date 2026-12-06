@@ -32,9 +32,11 @@ DeepSeek Harness puede ejecutar comandos y leer o escribir archivos en su host. 
 
 ## Compatibilidad y referencia del protocolo
 
-Actualmente compatible hasta DeepSeek Harness `v0.2.3-alpha.2` (`4b399c39a6`).
+Actualmente compatible hasta DeepSeek Harness `v0.2.3-alpha.4` (`da0d984253`).
 
 La app no supone capacidades por el número de versión: al conectar sondea las interfaces del Host para decidir si una capacidad está disponible y qué generación de interfaz usar, y sigue funcionando con Hosts antiguos.
+
+Harness 0.2.3 trasladó las rutas del catálogo de modelos y del escritorio nativo fuera del espacio de nombres `session`; el cliente solicita primero la ruta nueva y solo recurre a la forma anterior cuando el Host responde 404.
 
 ## Referencias
 

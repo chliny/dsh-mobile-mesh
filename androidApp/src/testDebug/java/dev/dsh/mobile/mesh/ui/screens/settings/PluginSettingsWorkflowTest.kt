@@ -246,7 +246,7 @@ class PluginSettingsWorkflowTest {
         val cleared = section.copy(revision = 4)
         var current = settings
         runBlocking {
-            Mockito.`when`(api.sessionModelCatalog()).thenReturn(RpcResult.Ok(catalog))
+            Mockito.`when`(api.modelCatalog()).thenReturn(RpcResult.Ok(catalog))
             Mockito.`when`(api.settingsDescribe()).thenAnswer { RpcResult.Ok(current) }
             Mockito.`when`(api.settingsMutate(Mockito.anyString(), Mockito.anyList<SettingsPathOpView>(), Mockito.anyLong()))
                 .thenAnswer { request ->

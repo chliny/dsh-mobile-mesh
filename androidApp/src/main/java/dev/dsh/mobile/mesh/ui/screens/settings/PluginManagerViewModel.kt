@@ -563,7 +563,7 @@ class PluginManagerViewModel @Inject constructor(
     private suspend fun refreshSpecialSettings(api: dev.dsh.mobile.mesh.core.wire.DshApiClient, generation: HostGeneration, settings: SettingsDescribeValue?) {
         val ref = webCredentialRef(settings)
         val catalog = if (settings?.namespaces?.any { it.ns == SUBAGENT_MODEL_SETTINGS } == true)
-            api.sessionModelCatalog() else null
+            api.modelCatalog() else null
         val credential = ref?.let { api.credentialsDescribe(listOf(it)) }
         if (!sameHost() || api !== connectionManager.connectedApi ||
             settingsGeneration !== generation || generation !== connectionManager.generation ||

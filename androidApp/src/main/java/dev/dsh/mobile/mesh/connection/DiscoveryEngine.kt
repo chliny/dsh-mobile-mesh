@@ -124,10 +124,12 @@ class DiscoveryEngine @Inject constructor(
         }
         // `host.describe` was the probe through 0.1.1: one call that proved the endpoint spoke the
         // protocol and described it in the same breath. 0.1.2 has no such call, so the two jobs
-        // separate. `session/canOpenWorkspacePath` is the reachability proof — no arguments, and
-        // the Session Controller that serves it is composed by every deployment, so a 404 here
-        // really does mean "not a harness" rather than "that service is not installed".
-        when (val result = client.sessionCanOpenWorkspacePath()) {
+        // separate. The native-desktop capability probe is the reachability proof — no arguments,
+        // and the Session Controller that served it through 0.2.2 is composed by every deployment.
+        // Harness 0.2.3 moved it to `desktopFiles/canOpen`, so the client asks that spelling first
+        // and keeps the old one; only a 404 from both means "that service is not installed" rather
+        // than "not a harness".
+        when (val result = client.canOpenHostDesktop()) {
             is RpcResult.Ok -> ProbeOutcome.Reachable(describeHome(client, config))
             is RpcResult.Err -> when (TransportFailures.of(result.error)) {
                 TransportFailure.TRUST_FENCE -> ProbeOutcome.TrustFence

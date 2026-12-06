@@ -4569,7 +4569,7 @@ class SessionStore @Inject constructor(
         val api = apiOrNull() ?: return
         // Host-scoped: the catalog must be available before the first session is opened, because the
         // model sheet can be opened directly from the initial chat screen after a cold start.
-        when (val r = api.sessionModelCatalog()) {
+        when (val r = api.modelCatalog()) {
             is RpcResult.Ok -> synchronized(lock) {
                 modelCatalogCache = r.value
                 _models.value = r.value

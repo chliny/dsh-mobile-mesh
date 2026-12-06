@@ -78,6 +78,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.SessionForkRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SessionForkValue
 import dev.dsh.mobile.mesh.core.wire.dto.SessionListRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SessionListValue
+import dev.dsh.mobile.mesh.core.wire.dto.SessionOpenWorkspacePathRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SessionPage
 import dev.dsh.mobile.mesh.core.wire.dto.SessionPageRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SessionProjectionsRequest
@@ -413,20 +414,63 @@ class DshApiClient(
             is RpcResult.Err -> result
         }
 
-    /** `session/openWorkspacePath` — native open/reveal after Host filesystem verification. */
-    suspend fun sessionOpenWorkspacePath(
+    /**
+     * `desktopFiles/open` — native open/reveal after Host filesystem verification, falling back to
+     * the legacy `session/openWorkspacePath`.
+     *
+     * Harness 0.2.3 moved the native-opener routes from the `session` namespace to
+     * `desktopFiles`; the request and value shapes are identical, so only the route is probed.
+     * A 404 is the Host saying the route is absent, and nothing else is — a timeout or a refusal
+     * would otherwise send an old-Host-capable call down a route that does exist.
+     */
+    suspend fun openHostPath(
         path: String,
         action: String? = null,
         application: String? = null,
-    ): RpcResult<HostOpenPathValue> =
-        callRequest(
-            "session/openWorkspacePath",
-            dev.dsh.mobile.mesh.core.wire.dto.SessionOpenWorkspacePathRequest(path, action, application),
-        )
+    ): RpcResult<HostOpenPathValue> {
+        val request = SessionOpenWorkspacePathRequest(path, action, application)
+        val modern: RpcResult<HostOpenPathValue> = callRequest("desktopFiles/open", request)
+        return when (modern) {
+            is RpcResult.Ok -> modern
+            is RpcResult.Err ->
+                if (capabilityRouteMissing(modern.error)) {
+                    callRequest("session/openWorkspacePath", request)
+                } else {
+                    modern
+                }
+        }
+    }
 
-    /** `session/canOpenWorkspacePath` — whether this deployment can reach a native desktop. */
+    /** `desktopFiles/canOpen` — whether this deployment can reach a native desktop (harness 0.2.3). */
+    suspend fun desktopFilesCanOpen(): RpcResult<Boolean> =
+        call("desktopFiles/canOpen", JsonObject(emptyMap()), Boolean.serializer())
+
+    /** `session/canOpenWorkspacePath` — the pre-0.2.3 spelling of [desktopFilesCanOpen]. */
     suspend fun sessionCanOpenWorkspacePath(): RpcResult<Boolean> =
         call("session/canOpenWorkspacePath", JsonObject(emptyMap()), Boolean.serializer())
+
+    /**
+     * Whether this deployment can hand a path to its native desktop, across both generations.
+     *
+     * Used as a reachability proof, so it must never conclude "absent" from anything but a 404:
+     * harness 0.2.3 removed `session/canOpenWorkspacePath`, and a probe that treated that 404 as
+     * "not a harness" reported every current Host as the wrong server.
+     */
+    suspend fun canOpenHostDesktop(): RpcResult<Boolean> =
+        when (val modern = desktopFilesCanOpen()) {
+            is RpcResult.Ok -> modern
+            is RpcResult.Err ->
+                if (capabilityRouteMissing(modern.error)) sessionCanOpenWorkspacePath() else modern
+        }
+
+    /**
+     * A 404 is the only proof that a route is absent. The gateway answers an unknown
+     * `namespace/method` that way before dispatch, so no handler, argument check, or timeout can
+     * masquerade as a missing capability.
+     */
+    private fun capabilityRouteMissing(error: RpcError): Boolean =
+        error.code == "capability-unavailable" &&
+            (TransportFailures.of(error) == TransportFailure.NOT_FOUND || TransportFailures.statusOf(error) == 404)
 
     // ------------------------------------------------------------------ workspace files
 
@@ -923,8 +967,21 @@ class DshApiClient(
     suspend fun sessionProjections(request: SessionProjectionsRequest): RpcResult<SessionProjectionsValue?> =
         callRequest("session/projections", request)
 
-    /** `session/modelCatalog` — every currently routable model, grouped by provider. */
-    suspend fun sessionModelCatalog(): RpcResult<ModelCatalog> = callEmpty("session/modelCatalog")
+    /**
+     * `models/catalog` — every currently routable model, grouped by provider.
+     *
+     * Falls back to the legacy `session/modelCatalog`: harness 0.2.3 moved the catalog into the
+     * `models` namespace (beside `initializeDefaultModel`, which it moved out of `session` too)
+     * without changing the value shape.
+     */
+    suspend fun modelCatalog(): RpcResult<ModelCatalog> {
+        val modern: RpcResult<ModelCatalog> = callEmpty("models/catalog")
+        return when (modern) {
+            is RpcResult.Ok -> modern
+            is RpcResult.Err ->
+                if (capabilityRouteMissing(modern.error)) callEmpty("session/modelCatalog") else modern
+        }
+    }
 
     /** `session/selectModel` — selects the complete model selection for this session. */
     suspend fun sessionSelectModel(request: SessionSelectModelRequest): RpcResult<SessionSelectModelValue> =

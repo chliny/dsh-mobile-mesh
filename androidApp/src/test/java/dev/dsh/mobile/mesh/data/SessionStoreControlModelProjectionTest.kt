@@ -349,7 +349,7 @@ class SessionStoreControlModelProjectionTest {
         Mockito.`when`(manager.harnessProtocolChanges).thenReturn(MutableStateFlow<HarnessProtocol?>(null))
         Mockito.`when`(api.sessionList(null)).thenReturn(RpcResult.Ok(SessionListValue()))
         Mockito.`when`(api.agentPresetList()).thenReturn(RpcResult.Ok(AgentPresetListValue()))
-        Mockito.`when`(api.sessionModelCatalog()).thenReturn(RpcResult.Ok(ModelCatalog(
+        Mockito.`when`(api.modelCatalog()).thenReturn(RpcResult.Ok(ModelCatalog(
             default = ModelSelection("provider", "initial"),
             routableProviders = listOf("provider"),
             groups = listOf(ModelProviderGroup("provider", "Provider", listOf(

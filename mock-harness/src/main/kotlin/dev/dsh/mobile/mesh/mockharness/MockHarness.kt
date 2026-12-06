@@ -49,6 +49,7 @@ import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * A scriptable stand-in for the DeepSeek Harness HTTP/WebSocket protocol.
@@ -123,6 +124,16 @@ class MockHarness(
     @Volatile
     var refuseBinaryUploads: Boolean = false
 
+    /**
+     * Routes no dispatcher claims, so `POST /api/<route>` answers HTTP 404 like the host's fetch
+     * registry does for an unregistered Remote.
+     *
+     * Registering a handler does not have the same effect: an answered call proves the route
+     * exists. A test that needs to model a host generation without a route adds it here, and a
+     * test that needs to model a route that exists but fails registers a failing handler instead.
+     */
+    val missingRoutes: MutableSet<String> = CopyOnWriteArraySet()
+
     private val normalizedTrustedHosts: Set<String> =
         trustedHosts.mapTo(mutableSetOf()) { normalizeHost(it) }
 
@@ -130,7 +141,10 @@ class MockHarness(
 
     init {
         // The probe every reachability check makes: no arguments, and every deployment composes
-        // the Session Controller that serves it.
+        // the service that answers it. Harness 0.2.3 moved it to `desktopFiles/canOpen`; both
+        // spellings are registered so a test can delete either one with `missingRoutes` to model
+        // the host generation that lacks it.
+        on("desktopFiles/canOpen") { JsonPrimitive(true) }
         on("session/canOpenWorkspacePath") { JsonPrimitive(true) }
         on("pluginInventory/list") { pluginInventoryValue() }
         // Registered here rather than left to each test, because the point of holding these two to
@@ -615,6 +629,12 @@ class MockHarness(
             return
         }
         val method = (envelope?.get("method") as? JsonPrimitive)?.contentOrNull ?: pathMethod
+        // A route the gateway never registered is a 404 before any handler or argument check, which
+        // is what the client's capability fallback keys on. It is not an `ok: false` answer.
+        if (method in missingRoutes) {
+            respondText("not found", status = HttpStatusCode.NotFound)
+            return
+        }
         val payload = envelope?.get("payload") ?: JsonNull
         if (method == EVENT_RESULT_ENDPOINT) {
             try {

@@ -15,9 +15,9 @@ object DshCore {
      * `terminal/environment.maxBufferedBytes` field, and session capabilities by the
      * `session/list` / `session/projections` probes.
      *
-     * The current baseline is DeepSeek Harness tag `dsh-v0.2.3-alpha.2` (commit `4b399c39a6`).
+     * The current baseline is DeepSeek Harness tag `dsh-v0.2.3-alpha.4` (commit `da0d984253`).
      * Older hosts remain supported through the connection-time protocol detection and optional
      * API handling described in the README.
      */
-    const val PROTOCOL_BASELINE = "0.2.3-alpha.2"
+    const val PROTOCOL_BASELINE = "0.2.3-alpha.4"
 }
