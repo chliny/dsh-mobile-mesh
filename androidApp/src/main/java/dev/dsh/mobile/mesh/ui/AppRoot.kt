@@ -281,7 +281,7 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
                     showConnections = false
                     showSettings = true
                 },
-                settingsEnabled = !connectionRecoveryInFlight,
+                settingsEnabled = shouldEnableConnectionSettings(connectUiState.connecting, connectionRecoveryInFlight),
                 connectedHostId = connection.host?.id,
                 // The ViewModel marks the selected row as connecting immediately, before the
                 // manager publishes CONNECTING. Keep feedback attached to the tapped connection.

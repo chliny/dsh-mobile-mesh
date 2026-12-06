@@ -56,4 +56,17 @@ class ConnectionListNavigationPolicyTest {
             recoveryInFlight = false,
         ))
     }
+
+    @Test
+    fun `settings entry is disabled for every stage of an attempt`() {
+        // Regression: the entry was gated only on the manager's recovery state, so it was enabled
+        // while the ViewModel was still probing/validating a selected host (manager phase still
+        // DISCONNECTED) and grayed once the handshake published CONNECTING. The same attempt thus
+        // offered settings first and refused it moments later.
+        assertFalse(shouldEnableConnectionSettings(connecting = true, recoveryInFlight = false))
+        assertFalse(shouldEnableConnectionSettings(connecting = true, recoveryInFlight = true))
+        assertFalse(shouldEnableConnectionSettings(connecting = false, recoveryInFlight = true))
+        // With no attempt running the list is an ordinary page again.
+        assertTrue(shouldEnableConnectionSettings(connecting = false, recoveryInFlight = false))
+    }
 }

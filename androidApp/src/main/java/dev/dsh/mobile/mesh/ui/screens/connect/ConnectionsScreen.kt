@@ -66,8 +66,8 @@ fun ConnectionsScreen(
     onDisconnect: () -> Unit = {},
     onAdd: () -> Unit,
     onOpenSettings: () -> Unit,
-    // A recovery in flight owns this list: settings would only reappear behind the recovery scrim,
-    // so the entry is disabled until it settles. An explicit attempt may leave for settings.
+    // A connection attempt in flight owns this list: settings would only reappear behind the
+    // recovery scrim, so the entry stays disabled for the whole attempt and recovery.
     settingsEnabled: Boolean = true,
     connectedHostId: String?,
     connectingHostId: String? = null,

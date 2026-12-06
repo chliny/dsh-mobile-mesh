@@ -27,3 +27,14 @@ internal fun shouldAllowConnectionListBack(
     origin: ConnectionListOrigin,
     recoveryInFlight: Boolean = false,
 ): Boolean = !recoveryInFlight && (!connecting || origin == ConnectionListOrigin.SETTINGS)
+
+/**
+ * Whether the list header may open settings while a connection is in progress.
+ *
+ * Every stage of an attempt — a selection still probing before the manager publishes CONNECTING,
+ * and an established connection being rebuilt — disables the entry alike. Gating it on the
+ * manager's recovery state alone enabled the icon in the pre-handshake stages and disabled it
+ * afterwards, so the same action appeared usable or grayed out depending on timing.
+ */
+internal fun shouldEnableConnectionSettings(connecting: Boolean, recoveryInFlight: Boolean): Boolean =
+    !connecting && !recoveryInFlight

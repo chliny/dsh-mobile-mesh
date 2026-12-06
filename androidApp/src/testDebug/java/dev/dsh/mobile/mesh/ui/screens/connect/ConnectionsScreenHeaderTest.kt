@@ -1,6 +1,7 @@
 package dev.dsh.mobile.mesh.ui.screens.connect
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -56,7 +57,17 @@ class ConnectionsScreenHeaderTest {
         assertEquals(1, settingsOpens)
     }
 
-    private fun render() {
+    @Test
+    fun `the settings shortcut is disabled while a connection is in progress`() {
+        render(settingsEnabled = false)
+
+        compose.onNodeWithContentDescription(settingsLabel).assertIsNotEnabled()
+        compose.onNodeWithContentDescription(settingsLabel).performClick()
+
+        assertEquals(0, settingsOpens)
+    }
+
+    private fun render(settingsEnabled: Boolean = true) {
         compose.setContent {
             DshTheme {
                 ConnectionsScreen(
@@ -67,6 +78,7 @@ class ConnectionsScreenHeaderTest {
                     onDeleteHost = {},
                     onAdd = { adds++ },
                     onOpenSettings = { settingsOpens++ },
+                    settingsEnabled = settingsEnabled,
                     connectedHostId = null,
                 )
             }

@@ -2493,6 +2493,9 @@ class ConnectionManager @Inject constructor(
             // network path. Tear carriers down, then restart the latest desired host on foreground.
             val desiredHost = activeHost ?: suspendedHost
             val desiredCallback = pendingTransportReady ?: suspendedTransportReady
+            // stopConnection() republishes the desired host as a retained reconnect. Capture the
+            // established flag first: a first connect never established one.
+            val wasConnected = _state.value.hasConnected
             Log.d(
                 "ConnectionManager",
                 "Background retention disabled; suspending active connection phase=${_state.value.phase} " +
@@ -2503,14 +2506,7 @@ class ConnectionManager @Inject constructor(
             suspendedTransportReady = desiredCallback
             suspendedForBackground = desiredHost != null
             if (desiredHost != null) {
-                _state.value = _state.value.copy(
-                    phase = ConnectionPhase.RECONNECTING,
-                    host = desiredHost,
-                    stage = ConnectStage.OpeningStreams,
-                    hasConnected = true,
-                    foregroundCheckPending = true,
-                    recoveryOverlayVisible = true,
-                )
+                _state.value = suspendedConnectionState(_state.value, desiredHost, wasConnected)
             }
         } finally {
             backgroundSuspendInProgress.set(false)
