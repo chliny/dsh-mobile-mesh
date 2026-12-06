@@ -67,6 +67,15 @@ class SettingsViewModel @Inject constructor(
         ConnectionUiState()
     )
 
+    /**
+     * Live origin of the Host's Web UI: the relay (SSH/private network) while it is alive, the
+     * configured address otherwise. Recomputed per load so a rebuilt relay is followed.
+     */
+    fun webBaseUrl(): String? = connectionManager.state.value.host?.let { connectionManager.pairingBaseUrl(it) }
+
+    /** Launch token of the currently effective host, or blank when there is none. */
+    fun webLaunchToken(): String = connectionManager.state.value.host?.launchToken.orEmpty()
+
     internal val accountConnection = merge(
         connectionManager.state.map { Unit },
         connectionManager.connectedGenerations.map { Unit },

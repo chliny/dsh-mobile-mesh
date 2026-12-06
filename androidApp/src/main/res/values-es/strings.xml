@@ -454,6 +454,11 @@
     <string name="plugins_empty">Este harness no lista complementos.</string>
     <string name="plugins_search_hint">Filtrar complementos</string>
     <string name="plugins_native_title">Complementos</string>
+    <string name="plugins_web_open">Abrir en la Web</string>
+    <string name="plugins_web_title">Aplicación web</string>
+    <string name="plugins_web_unavailable">Conecta un host para abrir la aplicación web.</string>
+    <string name="plugins_web_load_failed">No se pudo cargar la aplicación web.</string>
+    <string name="plugins_web_auth_failed">El token de inicio fue rechazado. Actualízalo en los ajustes de conexión y vuelve a intentarlo.</string>
     <string name="plugins_native_bundles">Paquetes</string>
     <string name="plugins_native_plugins">Complementos</string>
     <string name="plugins_native_refresh">Actualizar</string>

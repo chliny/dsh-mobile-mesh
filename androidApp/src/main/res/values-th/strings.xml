@@ -454,6 +454,11 @@
     <string name="plugins_empty">Harness นี้ไม่ได้แสดงปลั๊กอินใด ๆ</string>
     <string name="plugins_search_hint">กรองปลั๊กอิน</string>
     <string name="plugins_native_title">ปลั๊กอิน</string>
+    <string name="plugins_web_open">เปิดบนเว็บ</string>
+    <string name="plugins_web_title">เว็บแอป</string>
+    <string name="plugins_web_unavailable">เชื่อมต่อโฮสต์เพื่อเปิดเว็บแอป</string>
+    <string name="plugins_web_load_failed">โหลดเว็บแอปไม่สำเร็จ</string>
+    <string name="plugins_web_auth_failed">โทเคนเปิดใช้งานถูกปฏิเสธ อัปเดตในการตั้งค่าการเชื่อมต่อแล้วลองใหม่</string>
     <string name="plugins_native_bundles">ชุดปลั๊กอิน</string>
     <string name="plugins_native_plugins">ปลั๊กอิน</string>
     <string name="plugins_native_refresh">รีเฟรช</string>

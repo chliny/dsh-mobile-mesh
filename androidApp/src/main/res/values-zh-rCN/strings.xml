@@ -521,6 +521,11 @@
     <string name="plugins_empty">此 Harness 未列出任何插件。</string>
     <string name="plugins_search_hint">筛选插件</string>
     <string name="plugins_native_title">插件</string>
+    <string name="plugins_web_open">在 Web 端打开</string>
+    <string name="plugins_web_title">Web 端</string>
+    <string name="plugins_web_unavailable">请先连接主机，再打开 Web 端。</string>
+    <string name="plugins_web_load_failed">无法加载 Web 端。</string>
+    <string name="plugins_web_auth_failed">启动令牌已失效，请在连接设置中更新后重试。</string>
     <string name="plugins_native_bundles">插件包</string>
     <string name="plugins_native_plugins">插件</string>
     <string name="plugins_native_refresh">刷新</string>

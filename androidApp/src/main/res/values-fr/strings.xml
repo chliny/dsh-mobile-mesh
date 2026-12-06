@@ -456,6 +456,11 @@
     <string name="plugins_empty">Ce harness ne liste aucun plugin.</string>
     <string name="plugins_search_hint">Filtrer les plugins</string>
     <string name="plugins_native_title">Plugins</string>
+    <string name="plugins_web_open">Ouvrir sur le Web</string>
+    <string name="plugins_web_title">Application Web</string>
+    <string name="plugins_web_unavailable">Connectez un hôte pour ouvrir l\'application Web.</string>
+    <string name="plugins_web_load_failed">Impossible de charger l\'application Web.</string>
+    <string name="plugins_web_auth_failed">Le jeton de lancement a été refusé. Mettez-le à jour dans les réglages de connexion, puis réessayez.</string>
     <string name="plugins_native_bundles">Lots de plugins</string>
     <string name="plugins_native_plugins">Plugins</string>
     <string name="plugins_native_refresh">Actualiser</string>

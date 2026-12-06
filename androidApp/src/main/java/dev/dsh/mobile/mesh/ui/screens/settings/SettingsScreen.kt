@@ -192,9 +192,11 @@ fun SettingsScreen(
     var pluginsOpen by remember { mutableStateOf(false) }
     var pluginManagerOpen by remember { mutableStateOf(false) }
     var pluginDirectory by remember { mutableStateOf<PluginDirectory?>(null) }
+    var webOpen by remember { mutableStateOf(false) }
     var hostSection by remember { mutableStateOf<HostSettingsSection?>(null) }
     BackHandler {
         when {
+            webOpen -> webOpen = false
             hostSection != null -> hostSection = null
             pluginManagerOpen -> {
                 pluginManagerOpen = false
@@ -341,6 +343,7 @@ fun SettingsScreen(
                         inventory,
                         onOpenList = { if (inventory.managementAvailable) pluginManagerOpen = true else pluginsOpen = true },
                         onOpenDirectory = { pluginDirectory = it; pluginManagerOpen = true },
+                        onOpenWeb = { webOpen = true },
                     )
                 }
 
@@ -406,6 +409,13 @@ fun SettingsScreen(
         },
         initialDirectory = pluginDirectory,
     )
+    if (webOpen) {
+        HarnessWebScreen(
+            baseUrl = viewModel::webBaseUrl,
+            launchToken = viewModel::webLaunchToken,
+            onClose = { webOpen = false },
+        )
+    }
     when (hostSection) {
         HostSettingsSection.Agent -> AgentSettings(onClose = { hostSection = null })
         HostSettingsSection.Models -> HostModelsSettings(onClose = { hostSection = null })
@@ -684,7 +694,7 @@ internal fun SettingsBlock(content: @Composable () -> Unit) {
  * provides the authoritative actions and dynamically registered configuration screens.
  */
 @Composable
-private fun PluginsCard(inventory: PluginInventorySnapshot, onOpenList: () -> Unit, onOpenDirectory: (PluginDirectory) -> Unit) {
+private fun PluginsCard(inventory: PluginInventorySnapshot, onOpenList: () -> Unit, onOpenDirectory: (PluginDirectory) -> Unit, onOpenWeb: () -> Unit) {
     SettingsCard(stringResource(R.string.settings_plugins)) {
         if (inventory.entries.isEmpty() && !inventory.managementAvailable) {
             Text(
@@ -710,6 +720,12 @@ private fun PluginsCard(inventory: PluginInventorySnapshot, onOpenList: () -> Un
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.plugins_native_installed_plugins)) }
         }
+        // Plugin pages are browser-half components of the Host's Web UI; the native screens do
+        // not generate forms the Web does not show, so this is the one general way to reach them.
+        OutlinedButton(
+            onClick = onOpenWeb,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.plugins_web_open)) }
         Row(
             modifier = Modifier
                 .fillMaxWidth()

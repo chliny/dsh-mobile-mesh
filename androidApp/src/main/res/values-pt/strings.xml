@@ -454,6 +454,11 @@
     <string name="plugins_empty">Este harness não lista plugins.</string>
     <string name="plugins_search_hint">Filtrar plugins</string>
     <string name="plugins_native_title">Plugins</string>
+    <string name="plugins_web_open">Abrir na Web</string>
+    <string name="plugins_web_title">Aplicativo Web</string>
+    <string name="plugins_web_unavailable">Conecte-se a um host para abrir o aplicativo Web.</string>
+    <string name="plugins_web_load_failed">Não foi possível carregar o aplicativo Web.</string>
+    <string name="plugins_web_auth_failed">O token de inicialização foi recusado. Atualize-o nas configurações de conexão e tente novamente.</string>
     <string name="plugins_native_bundles">Pacotes</string>
     <string name="plugins_native_plugins">Plugins</string>
     <string name="plugins_native_refresh">Atualizar</string>

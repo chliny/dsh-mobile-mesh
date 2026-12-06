@@ -454,6 +454,11 @@
     <string name="plugins_empty">Этот harness не перечисляет плагины.</string>
     <string name="plugins_search_hint">Фильтр плагинов</string>
     <string name="plugins_native_title">Плагины</string>
+    <string name="plugins_web_open">Открыть в Интернете</string>
+    <string name="plugins_web_title">Веб-приложение</string>
+    <string name="plugins_web_unavailable">Подключитесь к хосту, чтобы открыть веб-приложение.</string>
+    <string name="plugins_web_load_failed">Не удалось загрузить веб-приложение.</string>
+    <string name="plugins_web_auth_failed">Токен запуска отклонён. Обновите его в настройках подключения и повторите попытку.</string>
     <string name="plugins_native_bundles">Пакеты плагинов</string>
     <string name="plugins_native_plugins">Плагины</string>
     <string name="plugins_native_refresh">Обновить</string>

@@ -454,6 +454,11 @@
     <string name="plugins_empty">এই হারনেস কোনো প্লাগইন তালিকাভুক্ত করে না।</string>
     <string name="plugins_search_hint">প্লাগইন ফিল্টার করুন</string>
     <string name="plugins_native_title">প্লাগইন</string>
+    <string name="plugins_web_open">ওয়েবে খুলুন</string>
+    <string name="plugins_web_title">ওয়েব অ্যাপ</string>
+    <string name="plugins_web_unavailable">ওয়েব অ্যাপ খুলতে একটি হোস্টে সংযুক্ত হন।</string>
+    <string name="plugins_web_load_failed">ওয়েব অ্যাপ লোড করা যায়নি।</string>
+    <string name="plugins_web_auth_failed">লঞ্চ টোকেন প্রত্যাখ্যাত হয়েছে। সংযোগ সেটিংসে এটি আপডেট করে আবার চেষ্টা করুন।</string>
     <string name="plugins_native_bundles">প্লাগইন বান্ডেল</string>
     <string name="plugins_native_plugins">প্লাগইন</string>
     <string name="plugins_native_refresh">রিফ্রেশ করুন</string>

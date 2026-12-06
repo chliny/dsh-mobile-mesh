@@ -1,0 +1,221 @@
+package dev.dsh.mobile.mesh.ui.screens.settings
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.webkit.CookieManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceResponse
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.viewinterop.AndroidView
+import dev.dsh.mobile.mesh.BuildConfig
+import dev.dsh.mobile.mesh.R
+import dev.dsh.mobile.mesh.ui.theme.DsSpacing
+import java.net.URLEncoder
+
+/**
+ * The authenticated entrance of the Host's own Web UI.
+ *
+ * The launch token is a query parameter only for the first request; the Host exchanges it for a
+ * signed browser cookie and redirects to the clean URL. The token therefore never appears in a
+ * visible field, and the screen drops the token-bearing history entry once the clean page is up.
+ */
+internal fun harnessWebUrl(baseUrl: String, launchToken: String): String? {
+    if (launchToken.isBlank()) return null
+    val base = baseUrl.trim().trimEnd('/')
+    if (!base.startsWith("http://") && !base.startsWith("https://")) return null
+    val token = URLEncoder.encode(launchToken, Charsets.UTF_8.name()).replace("+", "%20")
+    return "$base/?token=$token"
+}
+
+/**
+ * The whole Web UI. It is the only general way to render plugin pages: every plugin's
+ * configuration page is a browser-half component registered into the Web shell, and the native
+ * screens deliberately do not generate forms the Web does not show.
+ *
+ * The origin and token are read live on every load, so a retry after an SSH/mesh relay was
+ * rebuilt uses the relay's current address instead of the one it had when the screen opened.
+ */
+@Composable
+internal fun HarnessWebScreen(baseUrl: () -> String?, launchToken: () -> String, onClose: () -> Unit) {
+    val context = LocalContext.current
+    fun currentUrl(): String? = baseUrl()?.let { harnessWebUrl(it, launchToken()) }
+    var pageUrl by remember { mutableStateOf(currentUrl()) }
+    val authority = remember(pageUrl) { pageUrl?.let { runCatching { Uri.parse(it).authority }.getOrNull() } }
+    val openExternal = remember(context) { { target: Uri ->
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, target)) }.isSuccess
+    } }
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    var loading by remember { mutableStateOf(pageUrl != null) }
+    var failed by remember { mutableStateOf(false) }
+    var authFailed by remember { mutableStateOf(false) }
+    var clearedHistory by remember { mutableStateOf(false) }
+
+    fun reload() {
+        val next = currentUrl()
+        pageUrl = next
+        failed = false
+        authFailed = false
+        clearedHistory = false
+        loading = next != null
+        if (next == null) webView = null else webView?.loadUrl(next)
+    }
+
+    // The Web UI is an SPA without routes, so browser history is the only back it has; the
+    // screen's own back is the parent's.
+    BackHandler {
+        val view = webView
+        if (view != null && view.canGoBack()) view.goBack() else onClose()
+    }
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = DsSpacing.comfortable),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
+                }
+                Text(
+                    stringResource(R.string.plugins_web_title),
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                IconButton(onClick = ::reload) {
+                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.common_refresh))
+                }
+            }
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Box(Modifier.fillMaxSize()) {
+                val url = pageUrl
+                if (url == null) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(DsSpacing.comfortable),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            stringResource(R.string.plugins_web_unavailable),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(DsSpacing.medium))
+                        Button(onClick = ::reload) { Text(stringResource(R.string.common_retry)) }
+                    }
+                } else {
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
+                                setBackgroundColor(Color.TRANSPARENT)
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
+                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                settings.useWideViewPort = true
+                                settings.loadWithOverviewMode = true
+                                CookieManager.getInstance().setAcceptCookie(true)
+                                webViewClient = object : WebViewClient() {
+                                    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                                        loading = true
+                                    }
+
+                                    override fun onPageFinished(view: WebView, url: String?) {
+                                        loading = false
+                                        // The token is the redirect source's query, so dropping the
+                                        // history once the clean page is up keeps it out of reach.
+                                        if (!clearedHistory) {
+                                            view.clearHistory()
+                                            clearedHistory = true
+                                        }
+                                    }
+
+                                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                                        if (request.isForMainFrame) {
+                                            loading = false
+                                            failed = true
+                                        }
+                                    }
+
+                                    // The Host answers a stale or missing launch token with its own
+                                    // minimal 401 page; say what to do instead of showing that text.
+                                    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                                        if (request.isForMainFrame && response.statusCode == 401) {
+                                            loading = false
+                                            authFailed = true
+                                        }
+                                    }
+
+                                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                        val target = request.url
+                                        if (target.scheme != "http" && target.scheme != "https") return true
+                                        if (target.authority == authority) return false
+                                        return openExternal(target)
+                                    }
+                                }
+                                webView = this
+                                loadUrl(url)
+                            }
+                        },
+                        onRelease = {
+                            it.destroy()
+                            webView = null
+                        },
+                    )
+                }
+                if (failed || authFailed) {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(DsSpacing.comfortable),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                stringResource(if (authFailed) R.string.plugins_web_auth_failed else R.string.plugins_web_load_failed),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(DsSpacing.medium))
+                            Button(onClick = ::reload) { Text(stringResource(R.string.common_retry)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

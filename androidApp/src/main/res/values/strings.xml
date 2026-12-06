@@ -584,6 +584,11 @@
     <string name="plugins_empty">This harness lists no plugins.</string>
     <string name="plugins_search_hint">Filter plugins</string>
     <string name="plugins_native_title">Plugins</string>
+    <string name="plugins_web_open">Open on the Web</string>
+    <string name="plugins_web_title">Web app</string>
+    <string name="plugins_web_unavailable">Connect to a host to open its Web app.</string>
+    <string name="plugins_web_load_failed">Could not load the Web app.</string>
+    <string name="plugins_web_auth_failed">The launch token was rejected. Update it in the connection settings and retry.</string>
     <string name="plugins_native_bundles">Bundles</string>
     <string name="plugins_native_plugins">Plugins</string>
     <string name="plugins_native_refresh">Refresh</string>

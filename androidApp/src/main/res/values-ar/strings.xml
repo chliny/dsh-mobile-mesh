@@ -454,6 +454,11 @@
     <string name="plugins_empty">لا يعرض هذا الـ Harness أي إضافات.</string>
     <string name="plugins_search_hint">تصفية الإضافات</string>
     <string name="plugins_native_title">الإضافات</string>
+    <string name="plugins_web_open">فتح على الويب</string>
+    <string name="plugins_web_title">تطبيق الويب</string>
+    <string name="plugins_web_unavailable">اتصل بمضيف لفتح تطبيق الويب.</string>
+    <string name="plugins_web_load_failed">تعذّر تحميل تطبيق الويب.</string>
+    <string name="plugins_web_auth_failed">تم رفض رمز التشغيل. حدّثه في إعدادات الاتصال ثم أعد المحاولة.</string>
     <string name="plugins_native_bundles">حزم الإضافات</string>
     <string name="plugins_native_plugins">الإضافات</string>
     <string name="plugins_native_refresh">تحديث</string>

@@ -454,6 +454,11 @@
     <string name="plugins_empty">یہ ہارنیس کوئی پلگ ان درج نہیں کرتا۔</string>
     <string name="plugins_search_hint">پلگ ان فلٹر کریں</string>
     <string name="plugins_native_title">پلگ ان</string>
+    <string name="plugins_web_open">ویب پر کھولیں</string>
+    <string name="plugins_web_title">ویب ایپ</string>
+    <string name="plugins_web_unavailable">ویب ایپ کھولنے کے لیے ہوسٹ سے جڑیں۔</string>
+    <string name="plugins_web_load_failed">ویب ایپ لوڈ نہیں ہو سکی۔</string>
+    <string name="plugins_web_auth_failed">لانچ ٹوکن مسترد ہو گیا۔ کنکشن کی ترتیبات میں اسے اپ ڈیٹ کر کے دوبارہ کوشش کریں۔</string>
     <string name="plugins_native_bundles">پلگ ان بنڈل</string>
     <string name="plugins_native_plugins">پلگ ان</string>
     <string name="plugins_native_refresh">تازہ کریں</string>
