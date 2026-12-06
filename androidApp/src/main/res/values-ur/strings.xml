@@ -554,6 +554,8 @@
     <string name="plugins_native_registry_pnpm">pnpm میں ترتیب شدہ رجسٹری</string>
     <string name="plugins_native_experimental">تجرباتی پلگ ان</string>
     <string name="plugins_native_empty_experimental">اس ہوسٹ پر کوئی تجرباتی پلگ ان دستیاب نہیں ہے۔</string>
+    <string name="plugins_native_installed_plugins">انسٹال شدہ پلگ انز</string>
+    <string name="plugins_native_empty_installed">ابھی تک کوئی فریق ثالث پلگ ان انسٹال نہیں ہوا</string>
     <string name="plugins_native_builtin">بلٹ اِن پلگ انز</string>
     <string name="plugins_native_empty_builtin">اس ہوسٹ پر بلٹ اِن پلگ انز کی کوئی ترتیب دستیاب نہیں ہے۔</string>
     <string name="plugins_native_builtin_subagent">ذیلی ایجنٹ</string>

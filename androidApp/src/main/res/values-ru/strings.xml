@@ -554,6 +554,8 @@
     <string name="plugins_native_registry_pnpm">Реестр, настроенный в pnpm</string>
     <string name="plugins_native_experimental">Экспериментальные плагины</string>
     <string name="plugins_native_empty_experimental">На этом сервере нет доступных экспериментальных плагинов.</string>
+    <string name="plugins_native_installed_plugins">Установленные плагины</string>
+    <string name="plugins_native_empty_installed">Сторонние плагины ещё не установлены</string>
     <string name="plugins_native_builtin">Встроенные плагины</string>
     <string name="plugins_native_empty_builtin">На этом сервере настройки встроенных плагинов недоступны.</string>
     <string name="plugins_native_builtin_subagent">Субагенты</string>

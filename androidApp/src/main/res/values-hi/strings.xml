@@ -554,6 +554,8 @@
     <string name="plugins_native_registry_pnpm">pnpm में कॉन्फ़िगर की गई रजिस्ट्री</string>
     <string name="plugins_native_experimental">प्रायोगिक प्लगइन</string>
     <string name="plugins_native_empty_experimental">इस होस्ट पर कोई प्रायोगिक प्लगइन उपलब्ध नहीं है।</string>
+    <string name="plugins_native_installed_plugins">इंस्टॉल किए गए प्लगइन</string>
+    <string name="plugins_native_empty_installed">अभी तक कोई तृतीय-पक्ष प्लगइन इंस्टॉल नहीं हुआ</string>
     <string name="plugins_native_builtin">बिल्ट-इन प्लगइन</string>
     <string name="plugins_native_empty_builtin">इस होस्ट पर बिल्ट-इन प्लगइन की कोई सेटिंग उपलब्ध नहीं है।</string>
     <string name="plugins_native_builtin_subagent">उप-एजेंट</string>

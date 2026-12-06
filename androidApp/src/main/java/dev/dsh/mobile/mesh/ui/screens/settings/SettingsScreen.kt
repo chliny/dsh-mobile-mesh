@@ -703,6 +703,12 @@ private fun PluginsCard(inventory: PluginInventorySnapshot, onOpenList: () -> Un
                 onClick = { onOpenDirectory(PluginDirectory.Experimental) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.plugins_native_experimental)) }
+            // Same place as the Web plugin page, where the installed bundles stay below the
+            // experimental catalog entries.
+            OutlinedButton(
+                onClick = { onOpenDirectory(PluginDirectory.Installed) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.plugins_native_installed_plugins)) }
         }
         Row(
             modifier = Modifier

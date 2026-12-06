@@ -554,6 +554,8 @@
     <string name="plugins_native_registry_pnpm">pnpm-এ কনফিগার করা রেজিস্ট্রি</string>
     <string name="plugins_native_experimental">পরীক্ষামূলক প্লাগইন</string>
     <string name="plugins_native_empty_experimental">এই হোস্টে কোনো পরীক্ষামূলক প্লাগইন উপলব্ধ নেই।</string>
+    <string name="plugins_native_installed_plugins">ইনস্টল করা প্লাগইন</string>
+    <string name="plugins_native_empty_installed">এখনো কোনো তৃতীয় পক্ষের প্লাগইন ইনস্টল করা হয়নি</string>
     <string name="plugins_native_builtin">বিল্ট-ইন প্লাগইন</string>
     <string name="plugins_native_empty_builtin">এই হোস্টে বিল্ট-ইন প্লাগইনের কোনো সেটিংস উপলব্ধ নেই।</string>
     <string name="plugins_native_builtin_subagent">সাবএজেন্ট</string>

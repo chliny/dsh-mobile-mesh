@@ -554,6 +554,8 @@
     <string name="plugins_native_registry_pnpm">รีจิสทรีที่กำหนดค่าใน pnpm</string>
     <string name="plugins_native_experimental">ปลั๊กอินทดลอง</string>
     <string name="plugins_native_empty_experimental">ไม่มีปลั๊กอินทดลองที่พร้อมใช้งานบนโฮสต์นี้</string>
+    <string name="plugins_native_installed_plugins">ปลั๊กอินที่ติดตั้งแล้ว</string>
+    <string name="plugins_native_empty_installed">ยังไม่ได้ติดตั้งปลั๊กอินจากบุคคลที่สามใดเลย</string>
     <string name="plugins_native_builtin">ปลั๊กอินในตัว</string>
     <string name="plugins_native_empty_builtin">โฮสต์นี้ไม่มีการตั้งค่าสำหรับปลั๊กอินในตัว</string>
     <string name="plugins_native_builtin_subagent">ซับเอเจนต์</string>

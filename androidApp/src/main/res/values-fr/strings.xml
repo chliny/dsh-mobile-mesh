@@ -556,6 +556,8 @@
     <string name="plugins_native_registry_pnpm">Registre configuré dans pnpm</string>
     <string name="plugins_native_experimental">Plugins expérimentaux</string>
     <string name="plugins_native_empty_experimental">Aucun plugin expérimental disponible sur ce serveur.</string>
+    <string name="plugins_native_installed_plugins">Plugins installés</string>
+    <string name="plugins_native_empty_installed">Aucun plugin tiers installé pour l\'instant</string>
     <string name="plugins_native_builtin">Plugins intégrés</string>
     <string name="plugins_native_empty_builtin">Ce serveur ne propose aucun paramètre pour les plugins intégrés.</string>
     <string name="plugins_native_builtin_subagent">Sous-agents</string>

@@ -554,6 +554,8 @@
     <string name="plugins_native_registry_pnpm">سجل الحزم المُهيّأ في pnpm</string>
     <string name="plugins_native_experimental">إضافات تجريبية</string>
     <string name="plugins_native_empty_experimental">لا توجد إضافات تجريبية متاحة على هذا المضيف.</string>
+    <string name="plugins_native_installed_plugins">الإضافات المثبّتة</string>
+    <string name="plugins_native_empty_installed">لم يتم تثبيت أي إضافات تابعة لجهات خارجية بعد</string>
     <string name="plugins_native_builtin">الإضافات المضمّنة</string>
     <string name="plugins_native_empty_builtin">لا يتيح هذا المضيف أي إعدادات للإضافات المضمّنة.</string>
     <string name="plugins_native_builtin_subagent">الوكلاء الفرعيون</string>

@@ -554,6 +554,8 @@
     <string name="plugins_native_registry_pnpm">Registro configurado no pnpm</string>
     <string name="plugins_native_experimental">Plugins experimentais</string>
     <string name="plugins_native_empty_experimental">Nenhum plugin experimental está disponível neste host.</string>
+    <string name="plugins_native_installed_plugins">Plugins instalados</string>
+    <string name="plugins_native_empty_installed">Nenhum plugin de terceiros instalado ainda</string>
     <string name="plugins_native_builtin">Plugins integrados</string>
     <string name="plugins_native_empty_builtin">Este host não disponibiliza configurações para os plugins integrados.</string>
     <string name="plugins_native_builtin_subagent">Subagentes</string>

@@ -87,6 +87,32 @@ class PluginSettingsWorkflowTest {
         compose.onNodeWithText("Add entry", ignoreCase = true).assertDoesNotExist()
     }
 
+    @Test fun `installed directory lists only third-party bundles the profile installed`() {
+        val thirdParty = PluginManagerBundleInfo(
+            name = "third-party-tool", availability = "profile", enabled = true, installed = true,
+        )
+        // A shipped optional bundle is official even when the profile installed it; the Web keeps
+        // those in the experimental catalog instead of the Installed plugins group.
+        val shipped = PluginManagerBundleInfo(
+            name = "@deepseek-ai/dsh-experimental-auto-review", official = true,
+            availability = "installation", enabled = true, installed = true,
+        )
+        val offered = PluginManagerBundleInfo(
+            name = "offered-tool", availability = "installation", enabled = false,
+        )
+        val state = MutableStateFlow(PluginManagerUiState(bundles = listOf(thirdParty, shipped, offered)))
+        val viewModel = Mockito.mock(PluginManagerViewModel::class.java)
+        Mockito.`when`(viewModel.state).thenReturn(state)
+        compose.setContent {
+            DshTheme { PluginManagerScreen(onClose = {}, initialDirectory = PluginDirectory.Installed, viewModel = viewModel) }
+        }
+
+        compose.onNodeWithText("Installed plugins").assertExists()
+        compose.onNodeWithText(thirdParty.name).assertExists()
+        compose.onNodeWithText(shipped.name).assertDoesNotExist()
+        compose.onNodeWithText(offered.name).assertDoesNotExist()
+    }
+
     @Test fun `experimental directory can enable an official bundle and open its Host settings`() {
         val experimental = PluginManagerBundleInfo(
             name = "@deepseek-ai/dsh-experimental-auto-review", official = true,

@@ -684,6 +684,8 @@
     <string name="plugins_native_registry_pnpm">pnpm-configured registry</string>
     <string name="plugins_native_experimental">Experimental plugins</string>
     <string name="plugins_native_empty_experimental">No experimental plugins are available on this host.</string>
+    <string name="plugins_native_installed_plugins">Installed plugins</string>
+    <string name="plugins_native_empty_installed">No third-party plugins installed yet</string>
     <string name="plugins_native_builtin">Built-in plugins</string>
     <string name="plugins_native_empty_builtin">This host exposes no built-in plugin settings.</string>
     <string name="plugins_native_builtin_subagent">Subagents</string>

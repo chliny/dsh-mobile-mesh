@@ -71,7 +71,7 @@ private val WEB_HIDDEN_BUNDLES = setOf(
 )
 
 /** Entry target shared with the settings page, which now hosts the directory links. */
-internal enum class PluginDirectory { BuiltIn, Experimental }
+internal enum class PluginDirectory { BuiltIn, Experimental, Installed }
 
 /** The Web resolves package and plugin text through the active language's declared fallback chain. */
 internal fun JsonElement?.localizedMetaText(field: String, locale: Locale): String? {
@@ -101,36 +101,48 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
     }
     val experimentalOpen = directory == PluginDirectory.Experimental
     val builtInOpen = directory == PluginDirectory.BuiltIn
+    // The Web's Installed plugins group lists third-party profile bundles only; shipped optional
+    // bundles stay in the experimental catalog whether or not they are installed.
+    val installedOpen = directory == PluginDirectory.Installed
     var searchQuery by remember { mutableStateOf("") }
     var experimentalQuery by remember { mutableStateOf("") }
     var builtInQuery by remember { mutableStateOf("") }
+    var installedQuery by remember { mutableStateOf("") }
     // Always consumed: the plugin list's parent is the Settings page, not whatever is behind it.
     BackHandler { goBack() }
     val activeQuery = when (directory) {
         PluginDirectory.Experimental -> experimentalQuery
         PluginDirectory.BuiltIn -> builtInQuery
+        PluginDirectory.Installed -> installedQuery
         null -> searchQuery
     }
     val search = activeQuery.trim().lowercase(Locale.ROOT)
     // The Web experimental directory is the visible official catalog, not its beta badge set.
     // Project it for display only; enablement, eligibility and settings still come from the Host.
-    val bundles = remember(state.bundles, state.plugins, experimentalOpen) {
-        if (!experimentalOpen) state.bundles else {
-            val running = state.plugins.filter { it.enabled }.mapTo(hashSetOf()) { it.entryId }
-            state.bundles.filter { bundle ->
-                bundle.official && bundle.name !in WEB_HIDDEN_BUNDLES &&
-                    (bundle.listedByDefault != false || bundle.enabled || bundle.installed ||
-                        bundle.rows.any { it.entryId?.let(running::contains) == true })
+    val bundles = remember(state.bundles, state.plugins, experimentalOpen, installedOpen) {
+        when {
+            installedOpen -> state.bundles.filter { bundle -> !bundle.official && bundle.installed }
+            !experimentalOpen -> state.bundles
+            else -> {
+                val running = state.plugins.filter { it.enabled }.mapTo(hashSetOf()) { it.entryId }
+                state.bundles.filter { bundle ->
+                    bundle.official && bundle.name !in WEB_HIDDEN_BUNDLES &&
+                        (bundle.listedByDefault != false || bundle.enabled || bundle.installed ||
+                            bundle.rows.any { it.entryId?.let(running::contains) == true })
+                }
             }
         }
     }
     val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.ENGLISH
-    val shownBundles = remember(bundles, search, experimentalOpen, locale) {
+    // The Web resolves a bundle's title and description through its exported locale metadata in
+    // both the experimental catalog and the Installed plugins group.
+    val localizedMeta = experimentalOpen || installedOpen
+    val shownBundles = remember(bundles, search, localizedMeta, locale) {
         if (search.isEmpty()) bundles else bundles.filter { bundle ->
-            val description = if (experimentalOpen) bundle.localizedMeta("description", locale) else bundle.description
+            val description = if (localizedMeta) bundle.localizedMeta("description", locale) else bundle.description
             bundle.name.lowercase(Locale.ROOT).contains(search) ||
                 description?.lowercase(Locale.ROOT)?.contains(search) == true ||
-                (experimentalOpen && bundle.localizedMeta("title", locale)?.lowercase(Locale.ROOT)?.contains(search) == true) ||
+                (localizedMeta && bundle.localizedMeta("title", locale)?.lowercase(Locale.ROOT)?.contains(search) == true) ||
                 bundle.rows.any { it.moduleName.lowercase(Locale.ROOT).contains(search) }
         }
     }
@@ -144,14 +156,17 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
     val listState = rememberLazyListState()
     val experimentalListState = rememberLazyListState()
     val builtInListState = rememberLazyListState()
+    val installedListState = rememberLazyListState()
     val activeListState = when (directory) {
         PluginDirectory.Experimental -> experimentalListState
         PluginDirectory.BuiltIn -> builtInListState
+        PluginDirectory.Installed -> installedListState
         null -> listState
     }
     val title = when (directory) {
         PluginDirectory.Experimental -> R.string.plugins_native_experimental
         PluginDirectory.BuiltIn -> R.string.plugins_native_builtin
+        PluginDirectory.Installed -> R.string.plugins_native_installed_plugins
         null -> R.string.plugins_native_title
     }
     val builtInCards = if (builtInOpen) builtInPluginCards(state.settings?.namespaces.orEmpty(), search) else emptyList()
@@ -184,6 +199,7 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
                     when (directory) {
                         PluginDirectory.Experimental -> experimentalQuery = it
                         PluginDirectory.BuiltIn -> builtInQuery = it
+                        PluginDirectory.Installed -> installedQuery = it
                         null -> searchQuery = it
                     }
                 },
@@ -215,8 +231,8 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
                         BuiltInPluginCard(card, state.busy || state.loading, state.settings?.writable == true,
                             viewModel, builtInCardPlugins(card, state.bundles, state.plugins), locale)
                     }
-                } else if (tab == 0 || experimentalOpen) {
-                    if (!experimentalOpen) item {
+                } else if (tab == 0 || experimentalOpen || installedOpen) {
+                    if (!experimentalOpen && !installedOpen) item {
                         SettingsCard(stringResource(R.string.plugins_native_install_section)) {
                             Text(stringResource(R.string.plugins_native_install_section_hint),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -229,6 +245,7 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
                     if (shownBundles.isEmpty() && !state.loading) item {
                         Text(stringResource(when {
                             search.isNotEmpty() -> R.string.plugins_native_search_empty
+                            installedOpen -> R.string.plugins_native_empty_installed
                             experimentalOpen -> R.string.plugins_native_empty_experimental
                             else -> R.string.plugins_native_empty_bundles
                         }), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -240,8 +257,8 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
                             { viewModel.togglePlugin(it) },
                             state.settings?.namespaces.orEmpty().filter { ns -> bundle.rows.any { it.entryId != null && it.rowId == ns.ns } },
                             state.settings?.writable == true, viewModel::updateSetting, viewModel::resetSetting,
-                            title = if (experimentalOpen) bundle.localizedMeta("title", locale) ?: bundle.name else bundle.name,
-                            description = if (experimentalOpen) bundle.localizedMeta("description", locale)?.takeIf { it.isNotEmpty() }
+                            title = if (localizedMeta) bundle.localizedMeta("title", locale) ?: bundle.name else bundle.name,
+                            description = if (localizedMeta) bundle.localizedMeta("description", locale)?.takeIf { it.isNotEmpty() }
                                 else bundle.description,
                         ) {
                             bundle.installTarget?.takeIf {
@@ -272,7 +289,7 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
                                 { version, registry -> viewModel.updateBundle(bundle, version, registry) })
                         }
                     }
-                    if (!experimentalOpen) item {
+                    if (!experimentalOpen && !installedOpen) item {
                         PluginExemptionControls(state.versionExemptions?.exemptions.orEmpty(),
                             state.versionExemptions?.warnings.orEmpty(), state.versionExemptions != null,
                             state.busy || state.loading,

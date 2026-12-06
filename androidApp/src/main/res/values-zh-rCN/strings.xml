@@ -621,6 +621,8 @@
     <string name="plugins_native_registry_pnpm">pnpm 配置的仓库</string>
     <string name="plugins_native_experimental">实验性插件</string>
     <string name="plugins_native_empty_experimental">此主机没有可用的实验性插件。</string>
+    <string name="plugins_native_installed_plugins">已安装插件</string>
+    <string name="plugins_native_empty_installed">还没有安装任何第三方插件</string>
     <string name="plugins_native_builtin">内置插件</string>
     <string name="plugins_native_empty_builtin">此主机未提供内置插件配置。</string>
     <string name="plugins_native_builtin_subagent">子智能体</string>
