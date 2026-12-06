@@ -3981,15 +3981,31 @@ class SessionStore @Inject constructor(
     }
 
 
+    /**
+     * Choose the model for the Session on screen.
+     *
+     * A subagent child is addressed through its creator and takes its own route
+     * (`subagents/selectModelByUser`); `session/selectModel` cannot serve it because a child may not
+     * be activated as an ordinary Session. Only a continuable child accepts the choice, which is the
+     * Web client's own rule and the reason a one-shot child's picker stays disabled.
+     */
     suspend fun selectModel(provider: String, model: String, reasoningEffort: String? = null) {
         val sid = currentSessionId.value ?: return
         if (_models.value == null) return
         val api = apiOrNull() ?: return
-        val request = SessionSelectModelRequest(sid, provider, model, reasoningEffort)
-        when (val r = api.sessionSelectModel(request)) {
+        val address = currentSessionAddress.value
+        val result: RpcResult<*> = if (address is SessionAddress.Subagent) {
+            if (!canContinue(address)) return
+            api.subagentSelectModelByUser(
+                subagentSelectModelRequest(address, provider, model, reasoningEffort),
+            )
+        } else {
+            api.sessionSelectModel(SessionSelectModelRequest(sid, provider, model, reasoningEffort))
+        }
+        when (result) {
             is RpcResult.Ok -> loadModels(sid)
             is RpcResult.Err -> {
-                setConnectionError(r.error.message)
+                setConnectionError(result.error.message)
                 loadModels(sid)
             }
         }

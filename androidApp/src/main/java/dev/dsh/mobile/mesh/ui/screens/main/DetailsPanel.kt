@@ -77,6 +77,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.TokenUsageView
 import dev.dsh.mobile.mesh.core.wire.dto.agentTeamView
 import dev.dsh.mobile.mesh.data.CommandOutcome
 import dev.dsh.mobile.mesh.data.SessionRow
+import dev.dsh.mobile.mesh.data.modelSelectable
 import dev.dsh.mobile.mesh.ui.components.ContextMeterDetail
 import dev.dsh.mobile.mesh.ui.components.AppToastHost
 import dev.dsh.mobile.mesh.ui.components.ToggleRow
@@ -144,6 +145,9 @@ internal fun DetailsPanel(
     val pressure by store.contextPressure.collectAsStateWithLifecycle()
     val models by store.models.collectAsStateWithLifecycle()
     val modelSelection by store.modelSelection.collectAsStateWithLifecycle()
+    // A one-shot child has no next step to spend a model choice on, and the Host refuses the
+    // selection, so the picker is offered only where it can take effect (Web parity).
+    val canSelectModel = modelSelectable(currentAddress)
     val agentPresets by store.agentPresets.collectAsStateWithLifecycle()
     val current = sessions.firstOrNull { it.sessionId == currentSessionId }
     // A followed projection is newer than the (possibly cached) session/list hint.
@@ -236,6 +240,7 @@ internal fun DetailsPanel(
                 ModelPresetSection(
                     models = models,
                     currentPreset = currentPreset,
+                    modelSelectable = canSelectModel,
                     presets = agentPresets,
                     onOpenModels = { sheet = DetailsSheet.Models },
                     onOpenPresets = {
@@ -372,6 +377,7 @@ private fun SessionSection(
 private fun ModelPresetSection(
     models: SessionModelsValue?,
     currentPreset: String?,
+    modelSelectable: Boolean,
     presets: AgentPresetListValue?,
     onOpenModels: () -> Unit,
     onOpenPresets: () -> Unit,
@@ -384,7 +390,7 @@ private fun ModelPresetSection(
         ?: stringResource(R.string.presets_current)
     DetailSection(stringResource(R.string.details_section_model_preset)) {
         DetailRow(stringResource(R.string.details_field_model), modelLabel ?: stringResource(R.string.common_loading)) {
-            DetailEditButton(enabled = models != null, onClick = onOpenModels)
+            DetailEditButton(enabled = models != null && modelSelectable, onClick = onOpenModels)
         }
         DetailRow(stringResource(R.string.details_field_preset), presetLabel) {
             DetailEditButton(onClick = onOpenPresets)

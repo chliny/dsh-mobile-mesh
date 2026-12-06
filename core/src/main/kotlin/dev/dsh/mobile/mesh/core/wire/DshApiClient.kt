@@ -102,15 +102,17 @@ import dev.dsh.mobile.mesh.core.wire.dto.SkillListValue
 import dev.dsh.mobile.mesh.core.wire.dto.SubagentCatalog
 import dev.dsh.mobile.mesh.core.wire.dto.SubagentInterruptValue
 import dev.dsh.mobile.mesh.core.wire.dto.SubagentPromptRequest
+import dev.dsh.mobile.mesh.core.wire.dto.SubagentSelectModelReceipt
+import dev.dsh.mobile.mesh.core.wire.dto.SubagentSelectModelRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SubagentPromptValue
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionAnswer
 import dev.dsh.mobile.mesh.core.wire.dto.TerminalCreateRequest
 import dev.dsh.mobile.mesh.core.wire.dto.TerminalEnvironment
 import dev.dsh.mobile.mesh.core.wire.dto.WebTerminalInfo
-import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceArchiveSessionRequest
-import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceArchiveValue
 import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceArchiveAllSessionsRequest
 import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceArchiveAllSessionsValue
+import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceArchiveSessionRequest
+import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceArchiveValue
 import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceUnarchiveSessionRequest
 import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceDirectoryListing
 import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceFileBytes
@@ -1098,6 +1100,18 @@ class DshApiClient(
         callRequest("subagents/prompt", request)
 
     /**
+     * `subagents/selectModelByUser` — a child's model choice under its target Session's permission.
+     *
+     * The child's model belongs to the child, not to the deployment default, so this never stands
+     * in for `session/selectModel`: a subagent's own address may not be activated as an ordinary
+     * Session. Harness 0.2.3 registered the route; older Hosts answer 404.
+     */
+    suspend fun subagentSelectModelByUser(
+        request: SubagentSelectModelRequest,
+    ): RpcResult<SubagentSelectModelReceipt> =
+        callRequest("subagents/selectModelByUser", request)
+
+    /**
      * `subagents/interruptByUser` — interrupts a live continuable child's current turn as its
      * user (unreleased `master` rename of `interruptByParent`).
      *
@@ -1155,6 +1169,18 @@ class DshApiClient(
         request: WorkspaceArchiveSessionRequest,
     ): RpcResult<WorkspaceArchiveValue> = callRequest("workspace/archiveSession", request)
 
+    /**
+     * `workspace/archiveAllSessions` — archives every unarchived Session of one Workspace.
+     *
+     * Refused as `workspace/sessions-active` without a write while any of them still runs. Harness
+     * 0.2.3 registered the route; older Hosts answer 404, which surfaces as `capability-unavailable`
+     * for the caller to read as "no such verb" rather than as a failed archive.
+     */
+    suspend fun workspaceArchiveAllSessions(
+        workspaceId: String,
+    ): RpcResult<WorkspaceArchiveAllSessionsValue> =
+        callRequest("workspace/archiveAllSessions", WorkspaceArchiveAllSessionsRequest(workspaceId))
+
     /** Pin one known session; the response is the authoritative ordered pin set. */
     suspend fun workspacePinSession(sessionId: String): RpcResult<WorkspacePinValue> =
         callRequest("workspace/pinSession", WorkspacePinSessionRequest(sessionId))
@@ -1169,18 +1195,6 @@ class DshApiClient(
      * session/seq, this cannot mistake an expired resource for an absent API. Other failures are
      * inconclusive and must not be interpreted as missing capability.
      */
-    /**
-     * `workspace/archiveAllSessions` — archives every unarchived Session of one Workspace.
-     *
-     * Refused as `workspace/sessions-active` without a write while any of them still runs. Harness
-     * 0.2.3 registered the route; older Hosts answer 404, which surfaces as `capability-unavailable`
-     * for the caller to read as "no such verb" rather than as a failed archive.
-     */
-    suspend fun workspaceArchiveAllSessions(
-        workspaceId: String,
-    ): RpcResult<WorkspaceArchiveAllSessionsValue> =
-        callRequest("workspace/archiveAllSessions", WorkspaceArchiveAllSessionsRequest(workspaceId))
-
 /** Compiled once: the probe route is validated on every call. */
 private val ROUTE_SEGMENT = Regex("[A-Za-z][A-Za-z0-9._/-]*")
 

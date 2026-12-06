@@ -18,6 +18,27 @@ class SubagentContinuationPolicyTest {
     }
 
     @Test
+    fun `one-shot child cannot select a model but an ordinary session can`() {
+        assertFalse(modelSelectable(SessionAddress.Subagent(parentSessionId = "parent", childSessionId = "child", mode = "one-shot")))
+        assertTrue(modelSelectable(SessionAddress.Subagent(parentSessionId = "parent", childSessionId = "child", mode = "continuable")))
+        assertTrue(modelSelectable(SessionAddress.Session(sessionId = "s1")))
+    }
+
+    @Test
+    fun `model selection is addressed to the child, not to the parent`() {
+        val request = subagentSelectModelRequest(
+            SessionAddress.Subagent(parentSessionId = "parent", childSessionId = "child", mode = "continuable"),
+            provider = "provider",
+            model = "model-b",
+            reasoningEffort = "high",
+        )
+        assertEquals("child", request.childSessionId)
+        assertEquals("provider", request.provider)
+        assertEquals("model-b", request.model)
+        assertEquals("high", request.reasoningEffort)
+    }
+
+    @Test
     fun `prompt uses durable parent and child address`() {
         val request = subagentPromptRequest(
             SessionAddress.Subagent(parentSessionId = "parent", childSessionId = "child", mode = "continuable"),

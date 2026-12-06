@@ -246,3 +246,24 @@ data class SubagentInterruptRequest(
 data class SubagentInterruptValue(
     @SerialName("accepted") val accepted: Boolean = true,
 )
+
+/**
+ * Request payload of `subagents/selectModelByUser` (harness 0.2.3).
+ *
+ * A child's model is not chosen through `session/selectModel`: the child belongs to its creator, so
+ * the Host admits the choice only under the target Session's permission. An omitted effort clears
+ * an explicit one and leaves the model's adapter default in place.
+ */
+@Serializable
+data class SubagentSelectModelRequest(
+    @SerialName("childSessionId") val childSessionId: String,
+    @SerialName("provider") val provider: String,
+    @SerialName("model") val model: String,
+    @SerialName("reasoningEffort") val reasoningEffort: String? = null,
+)
+
+/** Value of `subagents/selectModelByUser`: the choice after the child's persistence barrier. */
+@Serializable
+data class SubagentSelectModelReceipt(
+    @SerialName("selected") val selected: ModelSelection,
+)
