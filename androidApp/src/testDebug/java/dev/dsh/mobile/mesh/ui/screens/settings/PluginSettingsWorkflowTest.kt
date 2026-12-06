@@ -56,7 +56,7 @@ import java.util.Locale
 class PluginSettingsWorkflowTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun `a scoped plugin opens settings and shows an editable field from its Host schema`() {
+    @Test fun `a built-in settings page shows an editable field from its Host schema`() {
         openSettings()
         compose.onNodeWithText("Panel heading").assertExists()
         compose.onNodeWithText("Current heading").assertExists()
@@ -73,7 +73,7 @@ class PluginSettingsWorkflowTest {
     @Test fun `redacted secret dictionary is not treated as a writable raw object`() {
         openSettings(WireJson.decodeFromString<SettingsDescribeValue>("""
             {"writable":true,"hasDocument":true,"namespaces":[{
-              "ns":"example","schema":{"uid":3,"refs":{
+              "ns":"agent-loop","schema":{"uid":3,"refs":{
                 "3":{"type":"object","dict":{"credentials":2}},
                 "2":{"type":"dict","inner":4},
                 "4":{"type":"union","list":[1,5]},
@@ -85,6 +85,30 @@ class PluginSettingsWorkflowTest {
         """.trimIndent()))
         compose.onNodeWithText("Read-only", ignoreCase = true).assertExists()
         compose.onNodeWithText("Add entry", ignoreCase = true).assertDoesNotExist()
+    }
+
+    @Test fun `web-hidden and unlisted bundles stay out of the plugin list`() {
+        // The Web hides the stock profile bundles outright and withholds a bundle whose manifest
+        // declares `listedByDefault: false` until the profile enables, installs or runs it.
+        val base = PluginManagerBundleInfo(
+            name = "@deepseek-ai/dsh-base", official = true, availability = "profile", enabled = true, installed = true,
+        )
+        val webApp = PluginManagerBundleInfo(
+            name = "@deepseek-ai/dsh-web-app", official = true, availability = "profile", enabled = true, installed = true,
+        )
+        val withheld = PluginManagerBundleInfo(
+            name = "withheld-bundle", official = true, availability = "installation", enabled = false, listedByDefault = false,
+        )
+        val thirdParty = PluginManagerBundleInfo(name = "third-party-tool", availability = "profile", enabled = true, installed = true)
+        val viewModel = Mockito.mock(PluginManagerViewModel::class.java)
+        Mockito.`when`(viewModel.state).thenReturn(MutableStateFlow(
+            PluginManagerUiState(bundles = listOf(base, webApp, withheld, thirdParty))))
+        compose.setContent { DshTheme { PluginManagerScreen(onClose = {}, viewModel = viewModel) } }
+
+        compose.onNodeWithText(base.name).assertDoesNotExist()
+        compose.onNodeWithText(webApp.name).assertDoesNotExist()
+        compose.onNodeWithText(withheld.name).assertDoesNotExist()
+        compose.onNodeWithText(thirdParty.name).assertExists()
     }
 
     @Test fun `installed directory lists only third-party bundles the profile installed`() {
@@ -113,7 +137,7 @@ class PluginSettingsWorkflowTest {
         compose.onNodeWithText(offered.name).assertDoesNotExist()
     }
 
-    @Test fun `experimental directory can enable an official bundle and open its Host settings`() {
+    @Test fun `experimental directory toggles an official bundle without a generated settings form`() {
         val experimental = PluginManagerBundleInfo(
             name = "@deepseek-ai/dsh-experimental-auto-review", official = true,
             availability = "installation", enabled = false,
@@ -131,7 +155,8 @@ class PluginSettingsWorkflowTest {
         Mockito.verify(viewModel).toggleBundle(experimental)
         toggle.assertIsOff()
 
-        // Settings become available when the Host reports the loaded row and its namespace.
+        // The rows become available when the Host reports the loaded row. The namespace the Host
+        // also serves stays hidden: the Web gives a bundle no generated settings form.
         val enabled = experimental.copy(enabled = true, rows = listOf(
             PluginManagerBundleRow("auto-review", "auto-review-host", entryId = "include:auto-review"),
         ))
@@ -150,7 +175,7 @@ class PluginSettingsWorkflowTest {
         compose.onNodeWithContentDescription("auto-review-host").assertDoesNotExist()
         compose.onNodeWithText("Settings", ignoreCase = true).performClick()
         compose.onNodeWithContentDescription("auto-review-host").assertIsOn()
-        compose.onNodeWithText("reviewMode:").assertExists()
+        compose.onNodeWithText("reviewMode:").assertDoesNotExist()
         toggle.performTouchInput { click() }
         compose.waitForIdle()
         Mockito.verify(viewModel).toggleBundle(enabled)
@@ -363,7 +388,7 @@ class PluginSettingsWorkflowTest {
 
     private fun openSettings(inherited: String = "") = openSettings(WireJson.decodeFromString<SettingsDescribeValue>("""
             {"writable":true,"hasDocument":true,"namespaces":[{
-              "ns":"example","schema":{"uid":53,"refs":{
+              "ns":"agent-loop","schema":{"uid":53,"refs":{
                 "53":{"type":"object","dict":{"display":52},"meta":{}},
                 "52":{"type":"object","dict":{"heading":51},"meta":{}},
                 "51":{"type":"string","meta":{"description":"Panel heading"}}
@@ -372,14 +397,13 @@ class PluginSettingsWorkflowTest {
         """.trimIndent()))
 
     private fun openSettings(settings: SettingsDescribeValue) {
-        val plugin = PluginManagerPluginInfo("include:example", "example-plugin", enabled = true, patchId = "example")
         val viewModel = Mockito.mock(PluginManagerViewModel::class.java)
-        Mockito.`when`(viewModel.state).thenReturn(MutableStateFlow(PluginManagerUiState(
-            plugins = listOf(plugin), settings = settings,
-        )))
-        compose.setContent { DshTheme { PluginManagerScreen(onClose = {}, viewModel = viewModel) } }
+        Mockito.`when`(viewModel.state).thenReturn(MutableStateFlow(PluginManagerUiState(settings = settings)))
+        compose.setContent {
+            DshTheme { PluginManagerScreen(onClose = {}, initialDirectory = PluginDirectory.BuiltIn, viewModel = viewModel) }
+        }
 
-        compose.onNode(hasText("Plugins") and hasClickAction()).performClick()
+        compose.onNodeWithText("Agent loop").assertExists()
         compose.onNodeWithText("Settings", ignoreCase = true).performClick()
     }
 }

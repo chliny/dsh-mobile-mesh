@@ -73,6 +73,17 @@ private val WEB_HIDDEN_BUNDLES = setOf(
 /** Entry target shared with the settings page, which now hosts the directory links. */
 internal enum class PluginDirectory { BuiltIn, Experimental, Installed }
 
+/** The bundles the Web plugin page lists, ported from its own `listed` projection. */
+private fun webListedBundles(
+    bundles: List<PluginManagerBundleInfo>,
+    running: Set<String>,
+): List<PluginManagerBundleInfo> = bundles.filter { bundle ->
+    bundle.name !in WEB_HIDDEN_BUNDLES &&
+        (bundle.listedByDefault != false || bundle.enabled || bundle.installed ||
+            bundle.rows.any { row -> row.entryId?.let(running::contains) == true }) &&
+        (bundle.installed || bundle.official || bundle.error != null)
+}
+
 /** The Web resolves package and plugin text through the active language's declared fallback chain. */
 internal fun JsonElement?.localizedMetaText(field: String, locale: Locale): String? {
     fun JsonElement?.text() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -117,20 +128,18 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
         null -> searchQuery
     }
     val search = activeQuery.trim().lowercase(Locale.ROOT)
-    // The Web experimental directory is the visible official catalog, not its beta badge set.
-    // Project it for display only; enablement, eligibility and settings still come from the Host.
-    val bundles = remember(state.bundles, state.plugins, experimentalOpen, installedOpen) {
+    // The Web plugin page's own visibility rules, applied to every directory: profile bundles it
+    // hides never appear, a bundle declaring `listedByDefault: false` appears only once it is
+    // enabled, installed or running a row, and a bundle appears only when it is installed, official
+    // or carries a Host error. Settings still come from the Host; this is display projection only.
+    val running = remember(state.plugins) {
+        state.plugins.filter { it.enabled }.mapTo(hashSetOf()) { it.entryId }
+    }
+    val bundles = remember(state.bundles, running, experimentalOpen, installedOpen) {
         when {
             installedOpen -> state.bundles.filter { bundle -> !bundle.official && bundle.installed }
-            !experimentalOpen -> state.bundles
-            else -> {
-                val running = state.plugins.filter { it.enabled }.mapTo(hashSetOf()) { it.entryId }
-                state.bundles.filter { bundle ->
-                    bundle.official && bundle.name !in WEB_HIDDEN_BUNDLES &&
-                        (bundle.listedByDefault != false || bundle.enabled || bundle.installed ||
-                            bundle.rows.any { it.entryId?.let(running::contains) == true })
-                }
-            }
+            experimentalOpen -> webListedBundles(state.bundles, running).filter { it.official }
+            else -> webListedBundles(state.bundles, running)
         }
     }
     val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.ENGLISH
@@ -255,8 +264,6 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
                         BundleCard(bundle, state.busy || state.loading, { viewModel.toggleBundle(bundle) },
                             state.plugins.filter { it.entryId in rowEntries }, locale,
                             { viewModel.togglePlugin(it) },
-                            state.settings?.namespaces.orEmpty().filter { ns -> bundle.rows.any { it.entryId != null && it.rowId == ns.ns } },
-                            state.settings?.writable == true, viewModel::updateSetting, viewModel::resetSetting,
                             title = if (localizedMeta) bundle.localizedMeta("title", locale) ?: bundle.name else bundle.name,
                             description = if (localizedMeta) bundle.localizedMeta("description", locale)?.takeIf { it.isNotEmpty() }
                                 else bundle.description,
@@ -302,10 +309,7 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
                     }
                     items(shownPlugins, key = { it.entryId }) { plugin ->
                         PluginCard(plugin, plugin.meta.localizedMetaText("title", locale) ?: plugin.moduleName,
-                            state.settings?.namespaces?.firstOrNull { it.ns == (plugin.patchId ?: plugin.entryId) },
-                            state.settings?.writable == true, state.busy || state.loading,
-                            { viewModel.togglePlugin(plugin) },
-                            viewModel::updateSetting, viewModel::resetSetting)
+                            state.busy || state.loading, { viewModel.togglePlugin(plugin) })
                     }
                 }
             }
@@ -331,9 +335,6 @@ private fun builtInCardPlugins(card: BuiltInPluginSettings, bundles: List<Plugin
 private fun BundleCard(bundle: PluginManagerBundleInfo, busy: Boolean, onToggle: () -> Unit,
     plugins: List<PluginManagerPluginInfo>, locale: Locale,
     onTogglePlugin: (PluginManagerPluginInfo) -> Unit,
-    namespaces: List<SettingsNamespaceView>, writable: Boolean,
-    onUpdate: (SettingsNamespaceView, List<String>, JsonElement) -> Unit,
-    onReset: (SettingsNamespaceView, List<String>) -> Unit,
     title: String,
     description: String?,
     operations: @Composable () -> Unit,
@@ -344,7 +345,7 @@ private fun BundleCard(bundle: PluginManagerBundleInfo, busy: Boolean, onToggle:
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.small)) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
             // The Host's authoritative action for the package stays next to its name; opening it
-            // reveals the contained plugins, each with its own switch, then the package settings.
+            // reveals the contained plugins, each with its own switch.
             OutlinedButton(onClick = { open = !open }) { Text(stringResource(R.string.plugins_native_settings)) }
             Switch(checked = bundle.enabled, onCheckedChange = { onToggle() },
                 modifier = Modifier.semantics { contentDescription = title },
@@ -377,21 +378,17 @@ private fun BundleCard(bundle: PluginManagerBundleInfo, busy: Boolean, onToggle:
                         enabled = !busy && plugin.patchId != null && plugin.readOnlyReason == null)
                 }
             }
-            namespaces.forEach { namespace ->
-                Text(namespace.ns, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SchemaFields(namespace, busy || !writable, onUpdate, onReset)
-            }
         }
     }
 }
 
+/**
+ * One plugin row. The Web gives a plugin no generated settings form: it shows a configuration
+ * page only when the plugin's own browser half registers one, so this row keeps the switch and the
+ * Host's diagnostics and leaves configuration to the Web session.
+ */
 @Composable
-private fun PluginCard(plugin: PluginManagerPluginInfo, title: String, namespace: SettingsNamespaceView?, writable: Boolean,
-    busy: Boolean, onToggle: () -> Unit,
-    onUpdate: (SettingsNamespaceView, List<String>, JsonElement) -> Unit,
-    onReset: (SettingsNamespaceView, List<String>) -> Unit,
-) {
-    var open by remember(plugin.entryId) { mutableStateOf(false) }
+private fun PluginCard(plugin: PluginManagerPluginInfo, title: String, busy: Boolean, onToggle: () -> Unit) {
     SettingsBlock {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -405,10 +402,6 @@ private fun PluginCard(plugin: PluginManagerPluginInfo, title: String, namespace
         plugin.readOnlyReason?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         plugin.fiberPhase?.let { Text(it.name, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         plugin.diagnostic?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        if (namespace != null) {
-            OutlinedButton(onClick = { open = !open }) { Text(stringResource(R.string.plugins_native_settings)) }
-            if (open) SchemaFields(namespace, busy || !writable, onUpdate, onReset)
-        }
     }
 }
 
