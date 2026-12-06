@@ -667,6 +667,10 @@ internal fun ChatScreen(
                 onActionFeedback = { message -> toast.second(message) },
             )
 
+            val approval = pendingApproval?.takeIf { it.sessionId == currentSessionId }
+            val questions = pendingQuestions?.takeIf { it.sessionId == currentSessionId }
+            val decisionPending = approval != null || questions != null
+
             AnimatedContent(
                 targetState = visibleTab,
                 transitionSpec = {
@@ -692,6 +696,13 @@ internal fun ChatScreen(
                         readingPositions = readingPositions,
                         onLoadOlder = { sessionId -> store.loadOlder(sessionId) },
                         onRestoreOlder = { sessionId -> store.loadOlderForReadingPosition(sessionId) },
+                        // The Web only offers quoting in a writable conversation. Here that is the
+                        // same condition the composer uses, minus the pending-decision takeover.
+                        onQuoteText = if (currentSessionId != null && !subagentReadOnly && !decisionPending) {
+                            { selected -> draft = appendQuoteToDraft(draft, selected) }
+                        } else {
+                            null
+                        },
                     )
                     ChatTab.Trajectory -> TrajectoryTab(
                         conversation = visibleConversation,
@@ -706,9 +717,6 @@ internal fun ChatScreen(
 
             // Pending decisions take over the input area. Keeping the composer and its docks below
             // them measures those siblings first and clips the decision actions on small screens.
-            val approval = pendingApproval?.takeIf { it.sessionId == currentSessionId }
-            val questions = pendingQuestions?.takeIf { it.sessionId == currentSessionId }
-            val decisionPending = approval != null || questions != null
             if (!decisionPending) visibleConversation?.let { conv ->
                 val todoProjection = conv.projections["todos"]
                 val goalProjection = conv.projections["goal"]

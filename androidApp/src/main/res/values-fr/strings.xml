@@ -7,6 +7,8 @@
     <string name="common_discard">Abandonner</string>
     <string name="common_delete">Supprimer</string>
     <string name="common_copy">Copier</string>
+    <string name="common_quote">Citer</string>
+    <string name="common_select_all">Tout sélectionner</string>
     <string name="markdown_copy_code">Copier le code</string>
     <string name="common_copied">Copié avec succès</string>
     <string name="connect_save_success">Connexion enregistrée</string>

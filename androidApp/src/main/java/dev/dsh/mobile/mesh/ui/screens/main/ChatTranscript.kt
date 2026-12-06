@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +57,7 @@ import dev.dsh.mobile.mesh.core.session.ChatNode
 import dev.dsh.mobile.mesh.core.session.ConversationSnapshot
 import dev.dsh.mobile.mesh.data.TranscriptPresentation
 import dev.dsh.mobile.mesh.ui.components.EmptyHero
+import dev.dsh.mobile.mesh.ui.components.QuoteSelectionContainer
 import dev.dsh.mobile.mesh.ui.components.startedStates
 import dev.dsh.mobile.mesh.ui.components.tickWhileVisible
 import dev.dsh.mobile.mesh.ui.components.loadingSkeleton
@@ -418,6 +418,7 @@ internal fun ChatTranscript(
     readingPositions: TranscriptReadingPositions,
     onLoadOlder: suspend (String) -> Boolean,
     onRestoreOlder: suspend (String) -> Unit,
+    onQuoteText: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val sessionId = conversation?.sessionId
@@ -815,7 +816,10 @@ internal fun ChatTranscript(
         return
     }
 
-    SelectionContainer {
+    // The Web puts a quote action beside copy in its selection popover. Compose's system toolbar
+    // has no extension point, so this selection container supplies its own small overlay row and
+    // adds the quote action under the same selection.
+    QuoteSelectionContainer(onQuoteText) {
         Box(
             modifier = Modifier
                 .fillMaxSize()

@@ -1,0 +1,87 @@
+package dev.dsh.mobile.mesh.ui.components
+
+import android.app.Application
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import dev.dsh.mobile.mesh.R
+import dev.dsh.mobile.mesh.ui.theme.DshTheme
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * User-visible contract: long-pressing transcript text shows the Web's quote action, and choosing
+ * it hands the selected text to the composer without touching the platform clipboard.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [27], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class QuoteSelectionTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun longPressThenQuoteReportsTheSelectedText() {
+        var quoted: String? = null
+        compose.setContent {
+            DshTheme {
+                QuoteSelectionContainer(onQuoteText = { quoted = it }) {
+                    Box(Modifier.fillMaxSize()) {
+                        Text("quoted phrase", Modifier.testTag("source"))
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("source").performTouchInput { longClick(Offset(10f, center.y)) }
+        compose.waitForIdle()
+
+        val label = RuntimeEnvironment.getApplication().getString(R.string.common_quote)
+        compose.onNodeWithText(label).performClick()
+        compose.waitForIdle()
+
+        assertNotNull("The quote action must hand text to the composer", quoted)
+        assertTrue("The whole selected word must be quoted: $quoted", quoted.orEmpty().contains("quoted"))
+    }
+
+    @Test
+    fun theToolbarOmitsQuoteWithoutAWritableComposer() {
+        compose.setContent {
+            DshTheme {
+                QuoteSelectionContainer(onQuoteText = null) {
+                    Box(Modifier.fillMaxSize()) {
+                        Text("read only phrase", Modifier.testTag("source"))
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("source").performTouchInput { longClick(Offset(10f, center.y)) }
+        compose.waitForIdle()
+
+        val label = RuntimeEnvironment.getApplication().getString(R.string.common_quote)
+        compose.onNodeWithText(label).assertDoesNotExist()
+
+        // End with no live selection so its disposal cannot schedule work in a later test.
+        compose.onNodeWithTag("source").performTouchInput { click(Offset(10f, center.y)) }
+        compose.waitForIdle()
+    }
+}
