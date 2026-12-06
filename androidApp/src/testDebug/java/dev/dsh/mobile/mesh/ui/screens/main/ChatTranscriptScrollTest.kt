@@ -482,8 +482,11 @@ class ChatTranscriptScrollTest {
                     listState = listState,
                     readingPositions = TranscriptReadingPositions(),
                     onLoadOlder = {
+                        // More history remains, so the paging row survives the publication and the
+                        // reader's offset is comparable: an exhausted history removes that row, and
+                        // its height belongs to the row, not to the message being read.
                         snapshot.value = snapshot.value.copy(
-                            nodes = older + current, hasMore = false, oldestEventSeq = 1,
+                            nodes = older + current, oldestEventSeq = 1,
                         )
                         true
                     },
@@ -491,6 +494,10 @@ class ChatTranscriptScrollTest {
                 )
             }
         }
+        compose.waitForIdle()
+        // A programmatic jump is reverted while the transcript is still holding the tail; one
+        // small drag clears that, and it cannot page because the transcript is not at its head.
+        compose.onRoot().performTouchInput { swipeDown(startY = 400f, endY = 430f) }
         compose.waitForIdle()
         compose.runOnIdle { CoroutineScope(Dispatchers.Main.immediate).launch { listState.scrollToItem(0) } }
         compose.waitForIdle()

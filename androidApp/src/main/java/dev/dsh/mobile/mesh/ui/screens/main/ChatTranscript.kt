@@ -744,6 +744,12 @@ internal fun ChatTranscript(
     var restorePageOldestSeq by remember(sessionId) { mutableStateOf<Long?>(null) }
     LaunchedEffect(sessionId, rows, hasMore, oldestEventSeq, loadingOlder, restoredSession, restorePageOldestSeq, restoreTarget, restoreCanceled, userDragging) {
         if (sessionId == null || restoreCanceled) return@LaunchedEffect
+        // The rows come from a projection built off the main thread, so for one frame the snapshot
+        // can already report the new `hasMore` while the rows still describe the previous window. A
+        // mixture read as "the saved message is gone from the server" and threw the reader to the
+        // tail, overwriting their anchor with the bottom. Decide only on a projection that matches
+        // the snapshot; the rows are an effect key, so the matching projection re-runs this.
+        if (projection?.key?.sourceNodes !== sourceNodes) return@LaunchedEffect
         val saved = readingPositions.get(sessionId) ?: return@LaunchedEffect
         // An opening page can contain only non-rendered journal events. Fetch history without
         // declaring the session restored until a readable message has actually arrived.

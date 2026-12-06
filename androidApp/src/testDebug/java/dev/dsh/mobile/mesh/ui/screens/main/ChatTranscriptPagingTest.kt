@@ -34,6 +34,18 @@ import org.robolectric.annotation.Config
 class ChatTranscriptPagingTest {
     @get:Rule val compose = createComposeRule()
 
+    /**
+     * Reading positions that open the transcript at the head of its window, the way a reader who
+     * scrolled up arrives there.
+     *
+     * A programmatic `scrollToItem(0)` is not a usable fixture: while a transcript is still holding
+     * the tail it re-corrects on every layout pass, and only a real drag clears that. Opening at an
+     * anchor leaves the correction off, so the single pull in each test is the reader's own.
+     */
+    private fun headPositions(sessionId: String) = TranscriptReadingPositions().apply {
+        put(sessionId, TranscriptReadingPosition(seq = 21, offset = 0))
+    }
+
     @Test
     fun `repeated pulls do not cancel the page already loading`() {
         val current = (21L..80L).map { UserMessageNode(it, null, listOf(ChatBlock("text", "Message $it")), null) }
@@ -51,7 +63,7 @@ class ChatTranscriptPagingTest {
                     context = ChatNodeContext(nodes = current, sessionId = "duplicate-page", disclosures = disclosures,
                         running = false, cwd = null, onOpenSubagent = {}, onBranchFrom = {}, onFeedback = { _, _ -> }),
                     presentation = TranscriptPresentation(), listState = listState,
-                    readingPositions = TranscriptReadingPositions(), onLoadOlder = {
+                    readingPositions = headPositions("duplicate-page"), onLoadOlder = {
                         calls++
                         started.complete(Unit)
                         release.await()
@@ -60,8 +72,6 @@ class ChatTranscriptPagingTest {
                     }, onRestoreOlder = {})
             }
         }
-        compose.waitForIdle()
-        compose.runOnIdle { CoroutineScope(Dispatchers.Main.immediate).launch { listState.scrollToItem(0) } }
         compose.waitForIdle()
         try {
             compose.onRoot().performTouchInput { swipeDown() }
@@ -97,7 +107,7 @@ class ChatTranscriptPagingTest {
                         disclosures = disclosures, running = false, cwd = null, onOpenSubagent = {},
                         onBranchFrom = {}, onFeedback = { _, _ -> }),
                     presentation = TranscriptPresentation(), listState = listState,
-                    readingPositions = TranscriptReadingPositions(),
+                    readingPositions = headPositions("retry-page"),
                     onLoadOlder = {
                         calls++
                         if (calls == 1) {
@@ -112,8 +122,6 @@ class ChatTranscriptPagingTest {
                     }, onRestoreOlder = {})
             }
         }
-        compose.waitForIdle()
-        compose.runOnIdle { CoroutineScope(Dispatchers.Main.immediate).launch { listState.scrollToItem(0) } }
         compose.waitForIdle()
         compose.onRoot().performTouchInput { swipeDown() }
         compose.waitForIdle()
@@ -151,12 +159,10 @@ class ChatTranscriptPagingTest {
                         disclosures = disclosures, running = false, cwd = null, onOpenSubagent = {},
                         onBranchFrom = {}, onFeedback = { _, _ -> }),
                     presentation = TranscriptPresentation(), listState = listState,
-                    readingPositions = TranscriptReadingPositions(), onLoadOlder = { calls++; false },
+                    readingPositions = headPositions("no-page"), onLoadOlder = { calls++; false },
                     onRestoreOlder = {})
             }
         }
-        compose.waitForIdle()
-        compose.runOnIdle { CoroutineScope(Dispatchers.Main.immediate).launch { listState.scrollToItem(0) } }
         compose.waitForIdle()
         compose.onRoot().performTouchInput { swipeDown() }
         compose.waitForIdle()
@@ -198,7 +204,7 @@ class ChatTranscriptPagingTest {
         val completion = CompletableDeferred<Boolean>()
         var requests = 0
         val listState = LazyListState()
-        val positions = TranscriptReadingPositions()
+        val positions = headPositions("page-completion")
         val disclosures = DisclosureScope(TranscriptDisclosures(), "page-completion")
         compose.setContent {
             Box(Modifier.height(520.dp)) {
@@ -219,8 +225,6 @@ class ChatTranscriptPagingTest {
                     }, onRestoreOlder = {})
             }
         }
-        compose.waitForIdle()
-        compose.runOnIdle { CoroutineScope(Dispatchers.Main.immediate).launch { listState.scrollToItem(0) } }
         compose.waitForIdle()
         compose.onRoot().performTouchInput { swipeDown() }
         compose.waitForIdle()
@@ -251,7 +255,7 @@ class ChatTranscriptPagingTest {
             blank = false, hasMore = true, oldestEventSeq = 21))
         val loadingOlder = mutableStateOf(false)
         val listState = LazyListState()
-        val positions = TranscriptReadingPositions()
+        val positions = headPositions("delayed-page")
         val disclosures = DisclosureScope(TranscriptDisclosures(), "delayed-page")
         compose.setContent {
             Box(Modifier.height(520.dp)) {
@@ -265,11 +269,11 @@ class ChatTranscriptPagingTest {
             }
         }
         compose.waitForIdle()
-        compose.runOnIdle { CoroutineScope(Dispatchers.Main.immediate).launch { listState.scrollToItem(0) } }
-        compose.waitForIdle()
-        val offset = compose.runOnIdle { listState.layoutInfo.visibleItemsInfo.first { it.key == "node-21" }.offset }
         compose.onRoot().performTouchInput { swipeDown() }
         compose.waitForIdle()
+        // The pull itself brings the paging row into the viewport, so the position to preserve is
+        // the one the reader ends the gesture on, not the one before it.
+        val offset = compose.runOnIdle { listState.layoutInfo.visibleItemsInfo.first { it.key == "node-21" }.offset }
         compose.runOnIdle { loadingOlder.value = false }
         compose.waitForIdle()
         compose.runOnIdle { snapshot.value = snapshot.value.copy(nodes = older + current, oldestEventSeq = 1) }
@@ -292,6 +296,7 @@ class ChatTranscriptPagingTest {
             "paging-session", nodes = visiblePage, blank = false, hasMore = true, oldestEventSeq = 21,
         ))
         var requests = 0
+        val publish = CompletableDeferred<Unit>()
         val listState = LazyListState()
         val disclosures = DisclosureScope(TranscriptDisclosures(), "paging-session")
         compose.setContent {
@@ -308,9 +313,12 @@ class ChatTranscriptPagingTest {
                     ),
                     presentation = TranscriptPresentation(),
                     listState = listState,
-                    readingPositions = TranscriptReadingPositions(),
+                    readingPositions = headPositions("paging-session"),
                     onLoadOlder = {
                         requests++
+                        // Hold the page until the gesture has settled: the pull reveals the paging
+                        // row, and that shift belongs to the reader's drag, not to the publication.
+                        publish.await()
                         snapshot.value = snapshot.value.copy(nodes = olderPage + visiblePage, oldestEventSeq = 1)
                         true
                     },
@@ -319,16 +327,13 @@ class ChatTranscriptPagingTest {
             }
         }
         compose.waitForIdle()
-        compose.runOnIdle {
-            CoroutineScope(Dispatchers.Main.immediate).launch { listState.scrollToItem(0) }
-        }
+        compose.onRoot().performTouchInput { swipeDown() }
         compose.waitForIdle()
         val before = compose.runOnIdle {
             val item = listState.layoutInfo.visibleItemsInfo.first { it.key == "node-21" }
             item.key to item.offset
         }
-
-        compose.onRoot().performTouchInput { swipeDown() }
+        compose.runOnIdle { publish.complete(Unit) }
         compose.waitForIdle()
 
         compose.runOnIdle {
