@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,6 +62,27 @@ import kotlin.math.roundToInt
 @Composable
 internal fun QuoteSelectionContainer(
     onQuoteText: ((String) -> Unit)?,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    QuoteSelectionHost(onQuoteText, modifier.fillMaxSize()) {
+        SelectionContainer(content = content)
+    }
+}
+
+/**
+ * Host one selection toolbar for every `SelectionContainer` in [content].
+ *
+ * Screens that render one selectable row per list item (source files, diffs) cannot put the
+ * floating row inside a row: a one-line item clips the toolbar or cannot receive its taps. This
+ * host keeps the single toolbar and overlay at the screen level while each row keeps only its
+ * `SelectionContainer`.
+ */
+@Composable
+internal fun QuoteSelectionHost(
+    onQuoteText: ((String) -> Unit)?,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
     content: @Composable () -> Unit,
 ) {
     val view = LocalView.current
@@ -68,27 +90,38 @@ internal fun QuoteSelectionContainer(
     val latestQuoteHandler = rememberUpdatedState(onQuoteText)
     val quoteClipboard = remember(view, clipboard) { QuoteCaptureClipboard(clipboard, view.context) }
     val toolbar = remember { QuoteTextToolbar() }
+    val quoteLabel = actionLabel ?: stringResource(R.string.common_quote)
     // A plain holder, not snapshot state: writing layout coordinates during the first layout
     // would recompose the transcript and disturb its scroll-restore timing. The overlay only
     // reads the value when the reader has actually made a selection.
     val origin = remember { OffsetHolder() }
 
-    Box(Modifier.fillMaxSize().onGloballyPositioned { origin.value = it.positionInRoot() }) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { origin.value = it.positionInRoot() },
+    ) {
         CompositionLocalProvider(
             LocalTextToolbar provides toolbar,
             LocalClipboard provides quoteClipboard,
         ) {
-            SelectionContainer(content = content)
+            content()
         }
-        if (toolbar.state.visible) {
-            QuoteSelectionOverlay(
-                state = toolbar.state,
-                origin = origin.value,
-                clipboard = quoteClipboard,
-                quoteEnabled = latestQuoteHandler.value != null,
-                onQuote = { text -> latestQuoteHandler.value?.invoke(text) },
-                onDismiss = toolbar::hide,
-            )
+        // The overlay must not take part in the host's measurement: on a host that wraps its
+        // content, a floating row outside the content bounds would grow the host, move the row,
+        // and loop. matchParentSize keeps the host sized by the content alone.
+        Box(Modifier.matchParentSize()) {
+            if (toolbar.state.visible) {
+                QuoteSelectionOverlay(
+                    state = toolbar.state,
+                    origin = origin.value,
+                    clipboard = quoteClipboard,
+                    quoteLabel = quoteLabel,
+                    quoteEnabled = latestQuoteHandler.value != null,
+                    onQuote = { text -> latestQuoteHandler.value?.invoke(text) },
+                    onDismiss = toolbar::hide,
+                )
+            }
         }
     }
 }
@@ -149,6 +182,7 @@ private fun QuoteSelectionOverlay(
     state: QuoteToolbarState,
     origin: Offset,
     clipboard: QuoteCaptureClipboard,
+    quoteLabel: String,
     quoteEnabled: Boolean,
     onQuote: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -185,7 +219,7 @@ private fun QuoteSelectionOverlay(
             QuoteToolbarAction(stringResource(R.string.common_select_all), it)
         }
         if (quoteEnabled && state.onCopy != null) {
-            QuoteToolbarAction(stringResource(R.string.common_quote)) {
+            QuoteToolbarAction(quoteLabel) {
                 val copy = state.onCopy ?: return@QuoteToolbarAction
                 var selected: String? = null
                 clipboard.captureNext { selected = it }

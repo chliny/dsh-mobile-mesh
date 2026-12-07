@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
@@ -20,6 +21,7 @@ import dev.dsh.mobile.mesh.core.forge.ForgeDiffRow
 import dev.dsh.mobile.mesh.core.wire.dto.ChangesDiffHunk
 import dev.dsh.mobile.mesh.ui.theme.DshTheme
 import kotlin.math.roundToInt
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -90,6 +92,23 @@ class DiffTextSelectionTest {
         assertLongPressSelects(compose.onNodeWithText(codeLine, useUnmergedTree = true), "forge diff page")
     }
 
+    @Test
+    fun textSelectionCommentsOnTheNewSideAndFallsBackToTheOldSide() {
+        assertEquals(
+            "R" to 7,
+            forgeDiffCommentLine(ForgeDiffRow(hunkIndex = 0, marker = '+', text = "added", oldLine = null, newLine = 7)),
+        )
+        assertEquals(
+            "L" to 4,
+            forgeDiffCommentLine(ForgeDiffRow(hunkIndex = 2, marker = '-', text = "removed", oldLine = 4, newLine = null)),
+        )
+        assertEquals(
+            "R" to 9,
+            forgeDiffCommentLine(ForgeDiffRow(hunkIndex = 1, marker = ' ', text = "same", oldLine = 8, newLine = 9)),
+        )
+        assertEquals(null, forgeDiffCommentLine(ForgeDiffRow(hunkIndex = -1, marker = ' ', text = "file", oldLine = null, newLine = null)))
+    }
+
     private fun assertLongPressSelects(code: SemanticsNodeInteraction, page: String) {
         val before = code.captureNode().asImageBitmap().toPixelMap()
         code.performTouchInput { longClick(Offset(10f, center.y)) }
@@ -99,6 +118,9 @@ class DiffTextSelectionTest {
             "A long press on a diff line of the $page must paint a selection highlight",
             changedPixels(before, after) > 0,
         )
+        // End with no live selection so its disposal cannot schedule work in a later test.
+        code.performTouchInput { click(Offset(10f, center.y)) }
+        compose.waitForIdle()
     }
 
     private fun changedPixels(before: PixelMap, after: PixelMap): Int {

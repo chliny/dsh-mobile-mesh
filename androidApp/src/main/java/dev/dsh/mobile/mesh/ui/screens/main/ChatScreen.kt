@@ -63,8 +63,10 @@ import dev.dsh.mobile.mesh.ui.components.ConnectionBanner
 import dev.dsh.mobile.mesh.ui.components.AppToastHost
 import dev.dsh.mobile.mesh.ui.components.PlanReviewPanel
 import dev.dsh.mobile.mesh.ui.components.planReviewOf
+import dev.dsh.mobile.mesh.ui.components.QuestionQuoteTarget
 import dev.dsh.mobile.mesh.ui.components.QuestionsPanel
 import dev.dsh.mobile.mesh.ui.components.rememberAppToast
+import dev.dsh.mobile.mesh.ui.components.QuoteSelectionHost
 import dev.dsh.mobile.mesh.ui.rememberChatDraftStore
 import dev.dsh.mobile.mesh.ui.rememberNewSessionDraftStore
 import dev.dsh.mobile.mesh.ui.rememberSessionStore
@@ -135,6 +137,7 @@ internal fun ChatScreen(
     val toast = rememberAppToast()
     val promptSubmissionGate = remember { PromptSubmissionGate() }
     val queueInsertedLabel = stringResource(R.string.chat_queue_inserted)
+    val quoteAddedLabel = stringResource(R.string.forge_comment_added)
 
     val conversation by store.currentConversation.collectAsStateWithLifecycle()
     val currentSessionId by store.currentSessionId.collectAsStateWithLifecycle()
@@ -213,6 +216,33 @@ internal fun ChatScreen(
             currentSessionId?.let(draftStore::get).orEmpty()
         }
         mutableStateOf(mergePendingComposerText(restored, pendingComposerText))
+    }
+    fun quoteToDraft(text: String) {
+        draft = appendQuoteToDraft(draft, text)
+    }
+    val quoteFromPanel: ((String) -> Unit)? = if (currentSessionId != null && !subagentReadOnly) {
+        { text ->
+            quoteToDraft(text)
+            toast.second(quoteAddedLabel)
+        }
+    } else {
+        null
+    }
+    // The question card owns its free-form answer, so its quote handler is registered here and
+    // the screen-level toolbar routes a selection into that field instead of the composer.
+    val questionQuoteTarget = remember { QuestionQuoteTarget() }
+    val quoteFromRoot: ((String) -> Unit)? = if (currentSessionId != null && !subagentReadOnly) {
+        { selected ->
+            val questionHandler = questionQuoteTarget.handler
+            if (questionHandler != null) {
+                questionHandler(selected)
+            } else {
+                quoteToDraft(selected)
+                toast.second(quoteAddedLabel)
+            }
+        }
+    } else {
+        null
     }
     var mode by rememberSaveable(currentSessionId) { mutableStateOf("queue") }
     var tab by rememberSaveable { mutableStateOf(ChatTab.Chat) }
@@ -595,6 +625,10 @@ internal fun ChatScreen(
         // The activity draws edge to edge, so every top-level surface has to consume the insets
         // itself or the chrome ends up underneath the status bar. safeDrawing covers the status
         // bar, the gesture area and the keyboard in one modifier.
+        QuoteSelectionHost(
+            onQuoteText = quoteFromRoot,
+            modifier = Modifier.fillMaxSize(),
+        ) {
         Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
             ChatTopBar(
                 title = title,
@@ -699,7 +733,7 @@ internal fun ChatScreen(
                         // The Web only offers quoting in a writable conversation. Here that is the
                         // same condition the composer uses, minus the pending-decision takeover.
                         onQuoteText = if (currentSessionId != null && !subagentReadOnly && !decisionPending) {
-                            { selected -> draft = appendQuoteToDraft(draft, selected) }
+                            { selected -> quoteToDraft(selected) }
                         } else {
                             null
                         },
@@ -821,6 +855,7 @@ internal fun ChatScreen(
                             refusalOf(store.answerQuestions(questions.sessionId, answer, questions.callId))
                         },
                         onDismiss = { refusalOf(store.dismissQuestions(questions.sessionId, questions.callId)) },
+                        quoteTarget = questionQuoteTarget,
                     )
                 }
             }
@@ -979,6 +1014,7 @@ internal fun ChatScreen(
                 jobs = jobs,
                 outputById = jobOutputById,
                 onObserve = store::setJobOutputFollowed,
+                onQuoteText = quoteFromPanel,
                 onDismiss = { sheet = null },
             )
         }
@@ -993,6 +1029,7 @@ internal fun ChatScreen(
                 scope.launch { report(store.setPermissionPreset(value)) }
             },
         )
+    }
     }
 }
 

@@ -11,6 +11,7 @@ import dev.dsh.mobile.mesh.data.SessionStore
 import dev.dsh.mobile.mesh.data.TerminalInventoryStore
 import dev.dsh.mobile.mesh.data.WorkspaceFilesStore
 import dev.dsh.mobile.mesh.ui.screens.main.NewSessionDraftStore
+import dev.dsh.mobile.mesh.ui.screens.main.formatQuoteText
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -43,6 +44,26 @@ internal fun rememberChatDraftStore(): ChatDraftStore {
     val context = LocalContext.current.applicationContext
     return remember {
         EntryPointAccessors.fromApplication(context, SessionStoreEntryPoint::class.java).chatDraftStore()
+    }
+}
+
+/**
+ * Queue a selected transcript passage as a plain Markdown quote for a Session's composer.
+ *
+ * Screens outside ChatScreen cannot write the live draft bucket directly; they append to the
+ * process-scoped pending list, which ChatScreen merges when the Session's composer composes
+ * again. Returns null when there is no Session to quote into.
+ */
+@Composable
+internal fun rememberQuoteToPendingDraft(sessionId: String?): ((String) -> Unit)? {
+    val draftStore = rememberChatDraftStore()
+    return remember(sessionId, draftStore) {
+        sessionId?.let { sid ->
+            { text ->
+                val quote = formatQuoteText(text)
+                if (quote.isNotBlank()) draftStore.appendPending(sid, quote)
+            }
+        }
     }
 }
 

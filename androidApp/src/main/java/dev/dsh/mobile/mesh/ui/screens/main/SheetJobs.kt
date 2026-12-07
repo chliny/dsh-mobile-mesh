@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -33,6 +34,7 @@ import dev.dsh.mobile.mesh.core.session.JobOutputSnapshot
 import dev.dsh.mobile.mesh.core.wire.dto.JobStatus
 import dev.dsh.mobile.mesh.core.wire.dto.JobView
 import dev.dsh.mobile.mesh.ui.components.AppBottomSheet
+import dev.dsh.mobile.mesh.ui.components.QuoteSelectionHost
 import dev.dsh.mobile.mesh.ui.components.StateDot
 import dev.dsh.mobile.mesh.ui.components.formatDurationMs
 import dev.dsh.mobile.mesh.ui.theme.DsSpacing
@@ -48,6 +50,7 @@ internal fun JobsSheet(
     jobs: List<JobView>,
     outputById: Map<String, JobOutputSnapshot>,
     onObserve: (String, Boolean) -> Unit,
+    onQuoteText: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var selectedId by remember(sessionId) { mutableStateOf<String?>(null) }
@@ -77,6 +80,7 @@ internal fun JobsSheet(
         subtitle = jobs.size.takeIf { it > 0 }?.toString(),
         onDismiss = onDismiss,
     ) {
+        QuoteSelectionHost(onQuoteText = onQuoteText, modifier = Modifier.fillMaxWidth().heightIn(min = 360.dp)) {
         Column(
             modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
         ) {
@@ -126,6 +130,7 @@ internal fun JobsSheet(
                     }
                 }
             }
+        }
         }
     }
 }

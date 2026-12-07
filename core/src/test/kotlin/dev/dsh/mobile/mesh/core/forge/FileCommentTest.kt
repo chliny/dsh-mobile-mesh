@@ -23,6 +23,34 @@ class FileCommentTest {
     }
 
     @Test
+    fun `rendered markdown selection has file and content but no invented lines`() {
+        val text = formatFileSelectionComment(
+            FileSelectionComment(
+                path = "docs/guide.md",
+                excerpt = "The quick guide\nuses a blockquote.",
+                body = "Clarify this paragraph.",
+            ),
+            index = 2,
+        )
+
+        assertEquals(
+            "## File Comment 2\nFile: docs/guide.md\nContent:\n```text\n" +
+                "The quick guide\nuses a blockquote.\n```\nComment:\nClarify this paragraph.",
+            text,
+        )
+    }
+
+    @Test
+    fun `rendered selection fences grow past backticks in the excerpt`() {
+        val text = formatFileSelectionComment(
+            FileSelectionComment("docs/example.md", "```kotlin\nval fence = \"```\"\n```", "Keep the sample."),
+            index = 3,
+        )
+
+        assertTrue(text.contains("Content:\n````text\n```kotlin\nval fence = \"```\"\n```\n````\nComment:\n"))
+    }
+
+    @Test
     fun `excerpt markdown fences stay inside the quoted block`() {
         val excerpt = "```kotlin\nval fence = \"```\"\n```"
         val text = formatFileLineComment(

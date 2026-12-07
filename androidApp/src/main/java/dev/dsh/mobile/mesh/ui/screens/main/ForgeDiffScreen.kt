@@ -51,6 +51,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -81,6 +83,7 @@ import dev.dsh.mobile.mesh.ui.components.SheetDragDismiss
 import dev.dsh.mobile.mesh.ui.components.AppToastHost
 import dev.dsh.mobile.mesh.ui.components.FeatherIcons
 import dev.dsh.mobile.mesh.ui.components.KodeViewCode
+import dev.dsh.mobile.mesh.ui.components.QuoteSelectionHost
 import dev.dsh.mobile.mesh.ui.components.rememberAppToast
 import dev.dsh.mobile.mesh.ui.rememberForgeStore
 import kotlinx.coroutines.launch
@@ -136,6 +139,8 @@ internal fun ForgeDiffScreen(
     var loading by remember(sessionId, path) { mutableStateOf(true) }
     var reload by remember { mutableIntStateOf(0) }
     var selection by remember(sessionId, path) { mutableStateOf<ForgeLineSelection?>(null) }
+    // The last diff line touched, so the screen-level quote toolbar can comment on that line.
+    val touchedLine = remember { ForgeTouchedLineHolder() }
     var commentTarget by remember { mutableStateOf<ForgeReviewComment?>(null) }
     var commentBody by remember { mutableStateOf("") }
     var reviewData by remember(sessionId, changeUrl) { mutableStateOf<ForgeReviewData?>(null) }
@@ -158,6 +163,7 @@ internal fun ForgeDiffScreen(
         selection = null
         commentTarget = null
         expandedText = null
+        touchedLine.value = null
     }
 
     LaunchedEffect(sessionId, path, originKind, scope, changeUrl, commits, reload) {
@@ -290,7 +296,26 @@ internal fun ForgeDiffScreen(
             }
         }
 
-        Box(Modifier.weight(1f)) {
+        QuoteSelectionHost(
+            onQuoteText = if (file != null) {
+                {
+                    touchedLine.value?.let { touched ->
+                        selection = ForgeLineSelection(touched.side, touched.line, touched.line, touched.hunkIndex)
+                        file?.let { loaded ->
+                            selectForgeComment(loaded, touched.side, touched.line, touched.line)?.let { comment ->
+                                commentTarget = comment
+                                commentBody = ""
+                            }
+                        }
+                    }
+                }
+            } else {
+                null
+            },
+            actionLabel = stringResource(R.string.forge_comment_action),
+            modifier = Modifier.weight(1f),
+        ) {
+            Box(Modifier.fillMaxSize()) {
             when {
                 error != null -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(forgeErrorText(error!!), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -346,6 +371,9 @@ internal fun ForgeDiffScreen(
                             else -> current.copy(end = line)
                         }
                     },
+                    onTouchLine = { side, hunkIndex, line ->
+                        touchedLine.value = ForgeTouchedLine(side, hunkIndex, line)
+                    },
                 )
             }
         }
@@ -397,6 +425,7 @@ internal fun ForgeDiffScreen(
                         }
                     }
                 }
+            }
             }
         }
         AppToastHost(toastMessage to showToast, modifier = Modifier.fillMaxWidth())
@@ -594,6 +623,7 @@ private fun ForgeDiffBody(
     onExpand: () -> Unit,
     onOpenThreads: (List<ForgeReviewThread>) -> Unit,
     onSelectLine: (side: String, hunkIndex: Int, line: Int) -> Unit,
+    onTouchLine: (side: String, hunkIndex: Int, line: Int) -> Unit,
 ) {
     val rows = remember(file) { forgeDiffRows(file.hunks) }
     val textLines = remember(expandedText) { expandedText?.let(::forgeTextLines).orEmpty() }
@@ -696,6 +726,7 @@ private fun ForgeDiffBody(
                     path = file.path,
                     selection = selection,
                     onSelectLine = onSelectLine,
+                    onTouchLine = onTouchLine,
                 )
                 is ForgeDiffEntry.Threads -> Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
@@ -741,6 +772,7 @@ internal fun ForgeDiffLineRow(
     path: String,
     selection: ForgeLineSelection?,
     onSelectLine: (side: String, hunkIndex: Int, line: Int) -> Unit,
+    onTouchLine: ((side: String, hunkIndex: Int, line: Int) -> Unit)? = null,
 ) {
     val markerColor = when (row.marker) {
         '+' -> MaterialTheme.colorScheme.primary
@@ -752,7 +784,23 @@ internal fun ForgeDiffLineRow(
         '-' -> MaterialTheme.colorScheme.errorContainer
         else -> androidx.compose.ui.graphics.Color.Transparent
     }
-    Row(Modifier.fillMaxWidth().background(background)) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(background)
+            .pointerInput(row) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.pressed }) {
+                            forgeDiffCommentLine(row)?.let { (side, line) ->
+                                onTouchLine?.invoke(side, row.hunkIndex, line)
+                            }
+                        }
+                    }
+                }
+            },
+    ) {
         ForgeLineGutter(
             number = row.oldLine,
             selected = selection != null && selection.side == "L" && row.oldLine?.let {
@@ -806,3 +854,19 @@ private fun ForgeLineGutter(number: Int?, selected: Boolean, onClick: () -> Unit
         )
     }
 }
+
+/** The side and line a text selection on [row] comments on: new side first, old side for deletions. */
+internal fun forgeDiffCommentLine(row: ForgeDiffRow): Pair<String, Int>? {
+    if (row.hunkIndex < 0) return null
+    val side = when {
+        row.newLine != null -> "R"
+        row.oldLine != null -> "L"
+        else -> null
+    }
+    val line = if (side == "R") row.newLine else row.oldLine
+    return if (side != null && line != null) side to line else null
+}
+
+private data class ForgeTouchedLine(val side: String, val hunkIndex: Int, val line: Int)
+
+private class ForgeTouchedLineHolder(var value: ForgeTouchedLine? = null)

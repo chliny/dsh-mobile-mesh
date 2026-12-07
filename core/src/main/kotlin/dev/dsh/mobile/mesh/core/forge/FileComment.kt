@@ -17,6 +17,20 @@ data class FileLineComment(
 )
 
 /**
+ * A comment on a rendered Markdown selection, which has no stable source-line range.
+ *
+ * The excerpt is the text the reader actually selected; unlike [FileLineComment] there are no
+ * line numbers to cite.
+ */
+data class FileSelectionComment(
+    /** Workspace path shown in the file content page. */
+    val path: String,
+    /** Selected rendered text, without the surrounding Markdown source. */
+    val excerpt: String,
+    val body: String = "",
+)
+
+/**
  * Format a frozen file-content comment for the composer.
  *
  * It mirrors the shape of [formatForgeReviewComment] so a reader's comment arrives with the file,
@@ -29,17 +43,35 @@ fun formatFileLineComment(comment: FileLineComment, index: Int): String {
     } else {
         "${comment.startLine}-${comment.endLine}"
     }
-    val longestFence = Regex("`+").findAll(comment.excerpt).maxOfOrNull { it.value.length } ?: 0
-    val fence = "`".repeat(maxOf(3, longestFence + 1))
     return buildString {
         append("## File Comment ").append(index).append('\n')
         append("File: ").append(comment.path).append('\n')
         append("Lines: ").append(range).append('\n')
         append("Content:\n")
-        append(fence).append("text\n")
-        append(comment.excerpt).append('\n')
-        append(fence).append('\n')
+        append(fencedText(comment.excerpt)).append('\n')
         append("Comment:\n")
         append(comment.body)
     }
+}
+
+/**
+ * Format a rendered-Markdown selection as the same `## File Comment` reference shape.
+ *
+ * There is no reliable source line range for text selected in a rendered document, so the
+ * reference carries the file and the selected content instead of inventing lines.
+ */
+fun formatFileSelectionComment(comment: FileSelectionComment, index: Int): String = buildString {
+    append("## File Comment ").append(index).append('\n')
+    append("File: ").append(comment.path).append('\n')
+    append("Content:\n")
+    append(fencedText(comment.excerpt)).append('\n')
+    append("Comment:\n")
+    append(comment.body)
+}
+
+/** Fence an excerpt so any backtick run inside it cannot close the block early. */
+private fun fencedText(excerpt: String): String {
+    val longestFence = Regex("`+").findAll(excerpt).maxOfOrNull { it.value.length } ?: 0
+    val fence = "`".repeat(maxOf(3, longestFence + 1))
+    return "$fence" + "text\n" + excerpt + "\n" + fence
 }

@@ -3,10 +3,12 @@ package dev.dsh.mobile.mesh.data
 import dev.dsh.mobile.mesh.connection.ConnectionManager
 import dev.dsh.mobile.mesh.connection.missingRemoteEndpoint
 import dev.dsh.mobile.mesh.core.forge.FileLineComment
+import dev.dsh.mobile.mesh.core.forge.FileSelectionComment
 import dev.dsh.mobile.mesh.core.forge.ForgeReviewComment
 import dev.dsh.mobile.mesh.core.forge.ForgeReviewSelection
 import dev.dsh.mobile.mesh.core.forge.ForgeReviewSource
 import dev.dsh.mobile.mesh.core.forge.formatFileLineComment
+import dev.dsh.mobile.mesh.core.forge.formatFileSelectionComment
 import dev.dsh.mobile.mesh.core.forge.formatForgeReviewComment
 import dev.dsh.mobile.mesh.core.forge.formatForgeThreadQuote
 import dev.dsh.mobile.mesh.core.wire.HostGeneration
@@ -459,11 +461,7 @@ class ForgeStore @Inject constructor(
      * @return the one-based reference number assigned
      */
     fun addCommentReference(sessionId: String, source: ForgeReviewSource, comment: ForgeReviewComment): Int {
-        val index = synchronized(commentSerial) {
-            val next = (commentSerial[sessionId] ?: 0) + 1
-            commentSerial[sessionId] = next
-            next
-        }
+        val index = nextCommentReferenceIndex(sessionId)
         chatDraftStore.appendPending(
             sessionId,
             formatForgeReviewComment(ForgeReviewSelection(source, comment), index),
@@ -487,16 +485,42 @@ class ForgeStore @Inject constructor(
         excerpt: String,
         body: String,
     ): Int {
-        val index = synchronized(commentSerial) {
-            val next = (commentSerial[sessionId] ?: 0) + 1
-            commentSerial[sessionId] = next
-            next
-        }
+        val index = nextCommentReferenceIndex(sessionId)
         chatDraftStore.appendPending(
             sessionId,
             formatFileLineComment(FileLineComment(path, startLine, endLine, excerpt, body), index),
         )
         return index
+    }
+
+    /**
+     * Freeze one rendered-Markdown selection into the Session composer.
+     *
+     * A rendered document has no stable source line range, so the same `## File Comment` shape
+     * carries the file and the selected content instead of inventing lines. It shares the per-
+     * Session numbering with code-file comments.
+     *
+     * @return the one-based reference number assigned
+     */
+    fun addFileSelectionReference(
+        sessionId: String,
+        path: String,
+        excerpt: String,
+        body: String,
+    ): Int {
+        val index = nextCommentReferenceIndex(sessionId)
+        chatDraftStore.appendPending(
+            sessionId,
+            formatFileSelectionComment(FileSelectionComment(path, excerpt, body), index),
+        )
+        return index
+    }
+
+    /** Allocate the next per-Session comment reference number. */
+    private fun nextCommentReferenceIndex(sessionId: String): Int = synchronized(commentSerial) {
+        val next = (commentSerial[sessionId] ?: 0) + 1
+        commentSerial[sessionId] = next
+        next
     }
 
     /**

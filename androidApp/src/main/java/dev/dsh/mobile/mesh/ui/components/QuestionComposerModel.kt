@@ -7,6 +7,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionAnswerItem
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionIntent
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionItem
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionOption
+import dev.dsh.mobile.mesh.ui.screens.main.appendQuoteToDraft
 
 /**
  * The question composer's answer logic, kept out of the Compose layer so it can be tested — a port
@@ -95,6 +96,22 @@ internal fun QuestionDraft.withCustom(text: String, multiSelect: Boolean): Quest
     custom = text,
     skipped = false,
 )
+
+private val QUOTE_NEWLINES = Regex("\\s*\\n+\\s*")
+
+/**
+ * Append a quote to the free-form answer.
+ *
+ * The answer field is single-line when the question also offers choices; the generic blockquote
+ * would put literal newlines into a field that cannot show them. Keep that case on one line.
+ */
+internal fun appendQuoteToAnswer(current: String, selected: String, singleLine: Boolean): String {
+    val quote = selected.replace("\r\n", "\n").replace('\r', '\n').trim()
+    if (quote.isEmpty()) return current
+    if (!singleLine) return appendQuoteToDraft(current, quote).trimEnd()
+    val compact = quote.replace(QUOTE_NEWLINES, " ").trim()
+    return if (current.isBlank()) "> $compact" else current.trimEnd() + " > " + compact
+}
 
 /** The question a submit should jump back to, or -1 when the batch is complete. */
 internal fun firstIncomplete(drafts: List<QuestionDraft>): Int =

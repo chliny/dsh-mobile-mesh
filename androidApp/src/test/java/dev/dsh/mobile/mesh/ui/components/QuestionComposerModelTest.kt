@@ -223,6 +223,25 @@ class QuestionComposerModelTest {
         )
     }
 
+    // ---- quoting into the free-form answer --------------------------------
+
+    @Test
+    fun `a quote into a single-line answer stays on one line`() {
+        assertEquals("> first second", appendQuoteToAnswer("", "first\nsecond", singleLine = true))
+        assertEquals("answer > quoted", appendQuoteToAnswer("answer", "quoted", singleLine = true))
+    }
+
+    @Test
+    fun `a quote into the multi-line answer keeps the blockquote`() {
+        assertEquals("> first\n> second", appendQuoteToAnswer("", "first\nsecond", singleLine = false))
+        assertEquals("answer\n\n> quoted", appendQuoteToAnswer("answer", "quoted", singleLine = false))
+    }
+
+    @Test
+    fun `a blank selection leaves the answer untouched`() {
+        assertEquals("answer", appendQuoteToAnswer("answer", "   ", singleLine = true))
+    }
+
     // ---- the height cap ---------------------------------------------------
 
     @Test

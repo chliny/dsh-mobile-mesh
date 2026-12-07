@@ -40,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -86,12 +87,18 @@ private enum class Complaint { Unanswered, Incomplete }
  *   footer should show — a refusal leaves the host's wait open, so it has to be said out loud.
  * @param onDismiss ends the request unanswered, with the same return contract.
  */
+/** A place for the ChatScreen-level quote toolbar to route a question selection. */
+internal class QuestionQuoteTarget {
+    var handler: ((String) -> Unit)? = null
+}
+
 @Composable
 internal fun QuestionsPanel(
     requestKey: String,
     questions: List<AskUserQuestionItem>,
     onSubmit: suspend (AskUserQuestionAnswer) -> String?,
     onDismiss: suspend () -> String?,
+    quoteTarget: QuestionQuoteTarget? = null,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -169,6 +176,19 @@ internal fun QuestionsPanel(
         if (index < questions.lastIndex) index += 1 else submit(next)
     }
 
+    quoteTarget?.handler = { selected ->
+        if (!busy) {
+            updateDraft { draft ->
+                draft.withCustom(
+                    appendQuoteToAnswer(draft.custom, selected, singleLine = options.isNotEmpty()),
+                    multiSelect,
+                )
+            }
+        }
+    }
+    DisposableEffect(quoteTarget) {
+        onDispose { quoteTarget?.handler = null }
+    }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val cap = questionCardMaxHeight(maxHeight)
         Surface(
@@ -482,6 +502,7 @@ private fun CustomAnswerField(
         onValueChange = onValueChange,
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("question_custom_answer")
             .bringIntoViewRequester(bringIntoViewRequester)
             .onFocusEvent { state ->
                 if (state.isFocused) scope.launch { bringIntoViewRequester.bringIntoView() }

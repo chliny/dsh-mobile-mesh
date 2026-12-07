@@ -5,12 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -51,9 +51,11 @@ import dev.dsh.mobile.mesh.core.wire.dto.ForgeReviewData
 import dev.dsh.mobile.mesh.core.wire.dto.ForgeReviewThread
 import dev.dsh.mobile.mesh.ui.components.AppBottomSheet
 import dev.dsh.mobile.mesh.ui.components.MarkdownText
+import dev.dsh.mobile.mesh.ui.components.QuoteSelectionHost
 import dev.dsh.mobile.mesh.ui.components.StatusBadge
 import dev.dsh.mobile.mesh.ui.components.relativeTime
 import dev.dsh.mobile.mesh.ui.rememberForgeStore
+import dev.dsh.mobile.mesh.ui.rememberQuoteToPendingDraft
 import java.time.Instant
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -81,6 +83,7 @@ internal fun ForgeThreadsSheet(
 ) {
     val store = rememberForgeStore()
     val context = LocalContext.current
+    val quoteToDraft = rememberQuoteToPendingDraft(sessionId)
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     var filter by remember { mutableStateOf(ForgeThreadFilter.Unresolved) }
@@ -116,6 +119,15 @@ internal fun ForgeThreadsSheet(
             return@AppBottomSheet
         }
         if (selected != null) {
+            QuoteSelectionHost(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 360.dp),
+                onQuoteText = quoteToDraft?.let { quote ->
+                    { text ->
+                        quote(text)
+                        showToast(context.getString(R.string.forge_comment_added))
+                    }
+                },
+            ) {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
             TextButton(onClick = { selectedId = null; editing = null; reply = "" }) {
                 Text(stringResource(R.string.common_back))
@@ -205,6 +217,7 @@ internal fun ForgeThreadsSheet(
                     },
                     enabled = reply.isNotBlank(),
                 ) { Text(stringResource(R.string.forge_thread_reply)) }
+            }
             }
             }
         } else {

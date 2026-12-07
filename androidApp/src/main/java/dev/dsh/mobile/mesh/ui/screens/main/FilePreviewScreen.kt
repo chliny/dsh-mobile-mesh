@@ -47,6 +47,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -59,6 +61,7 @@ import dev.dsh.mobile.mesh.ui.components.AppBottomSheet
 import dev.dsh.mobile.mesh.ui.components.SheetDragDismiss
 import dev.dsh.mobile.mesh.ui.components.AppToastHost
 import dev.dsh.mobile.mesh.ui.components.KodeViewCode
+import dev.dsh.mobile.mesh.ui.components.QuoteSelectionHost
 import dev.dsh.mobile.mesh.ui.components.MarkdownText
 import dev.dsh.mobile.mesh.ui.components.TextMateCodeHighlighter
 import dev.dsh.mobile.mesh.ui.components.markdownImagePath
@@ -145,10 +148,18 @@ internal fun previewLineRangeLabel(start: Int, end: Int): String =
 
 /** One frozen comment target: the selected range plus the exact excerpt the reader saw. */
 internal data class PreviewCommentTarget(
-    val startLine: Int,
-    val endLine: Int,
+    /** Null for a rendered-Markdown selection, which has no stable source line range. */
+    val startLine: Int? = null,
+    val endLine: Int? = null,
     val excerpt: String,
-)
+) {
+    /** `12`, `12–14`, or null when the selection is not line-addressed. */
+    val rangeLabel: String? get() = if (startLine != null && endLine != null) {
+        previewLineRangeLabel(startLine, endLine)
+    } else {
+        null
+    }
+}
 
 /**
  * Map a displayed selection to file line numbers and its exact excerpt.
@@ -168,6 +179,25 @@ internal fun previewCommentTarget(
         endLine = lineOffset + range.last,
         excerpt = displayLines.subList(range.start, range.last + 1).joinToString("\n"),
     )
+}
+
+/**
+ * Freeze a rendered-Markdown selection.
+ *
+ * Rendered text is not line-addressed, so a source line range is cited only when the exact
+ * selection occurs once in the source document; anything ambiguous keeps the file and the
+ * selected content without inventing a location.
+ */
+internal fun markdownCommentTarget(source: String, lineOffset: Int, selected: String): PreviewCommentTarget? {
+    val text = selected.replace("\r\n", "\n").replace('\r', '\n').trim()
+    if (text.isEmpty()) return null
+    val normalized = source.replace("\r\n", "\n").replace('\r', '\n')
+    val first = normalized.indexOf(text)
+    val unique = first >= 0 && normalized.indexOf(text, first + 1) < 0
+    if (!unique) return PreviewCommentTarget(excerpt = text)
+    val startLine = lineOffset + normalized.take(first).count { it == '\n' }
+    val endLine = startLine + text.count { it == '\n' }
+    return PreviewCommentTarget(startLine = startLine, endLine = endLine, excerpt = text)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -197,6 +227,9 @@ fun FilePreviewScreen(
     val lineOffset = (preview as? PreviewState.Text)?.value?.offset ?: 1
     val firstLine = displayLines.firstOrNull()
     val version = (preview as? PreviewState.Text)?.value?.version
+    // Which source line the reader last touched, so the screen-level quote toolbar can comment on
+    // the same line even though each line owns only its own SelectionContainer.
+    val quoteLine = remember { LineIndexHolder() }
     val imageResolver: suspend (String) -> String? = remember(store, sessionId, path, version) {
         val directory = path.replace("\\", "/").substringBeforeLast('/', "")
         val resolve: suspend (String) -> String? = { source -> resolveMarkdownImage(source, directory, store, sessionId) }
@@ -242,6 +275,7 @@ fun FilePreviewScreen(
     LaunchedEffect(version) {
         selection = null
         commentTarget = null
+        quoteLine.value = null
     }
     // Load forward from the first page until the requested line is present, then position it once.
     LaunchedEffect(preview, workspaceKey, sessionId, path, line, commentEnabled) {
@@ -295,7 +329,35 @@ fun FilePreviewScreen(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        PullToRefreshBox(
+        QuoteSelectionHost(
+            onQuoteText = if (commentEnabled) {
+                { selected ->
+                    if (renderMarkdownPreview(path, line)) {
+                        val source = (preview as? PreviewState.Text)?.value?.text
+                        if (source != null) {
+                            markdownCommentTarget(source, lineOffset, selected)?.let { target ->
+                                commentTarget = target
+                                commentBody = ""
+                            }
+                        }
+                    } else {
+                        quoteLine.value?.let { index ->
+                            if (index in displayLines.indices) {
+                                previewCommentTarget(displayLines, lineOffset, PreviewLineRange(index, index))?.let { target ->
+                                    commentTarget = target
+                                    commentBody = ""
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                null
+            },
+            actionLabel = stringResource(R.string.forge_comment_action),
+            modifier = Modifier.weight(1f),
+        ) {
+            PullToRefreshBox(
             isRefreshing = refreshing || preview is PreviewState.Loading,
             onRefresh = {
                 refreshing = true
@@ -308,7 +370,7 @@ fun FilePreviewScreen(
             },
             // The comment bar below must keep its own height; fillMaxSize here would let the
             // pull-to-refresh content consume the whole Column and push that bar off screen.
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxSize(),
         ) {
             when (preview) {
                 null, PreviewState.Loading -> Text(stringResource(R.string.common_loading))
@@ -362,6 +424,7 @@ fun FilePreviewScreen(
                                         else -> current.copy(end = index)
                                     }
                                 },
+                                onLineTouched = { quoteLine.value = index },
                             )
                         }
                     }
@@ -407,6 +470,7 @@ fun FilePreviewScreen(
                 }
             }
         }
+        }
         AppToastHost(toastMessage to showToast, modifier = Modifier.fillMaxWidth())
     }
 
@@ -416,8 +480,9 @@ fun FilePreviewScreen(
         // bounds gate keeps downward drags in the input field (text selection) out of the sheet.
         val excerptScroll = remember(target) { ScrollState(0) }
         var excerptBounds by remember { mutableStateOf(Rect.Zero) }
+        val targetLabel = listOfNotNull(path.substringAfterLast('/'), target.rangeLabel).joinToString(" ")
         AppBottomSheet(
-            title = stringResource(R.string.forge_comment_title, "${path.substringAfterLast('/')} ${previewLineRangeLabel(target.startLine, target.endLine)}"),
+            title = stringResource(R.string.forge_comment_title, targetLabel),
             onDismiss = { commentTarget = null },
             dragDismiss = SheetDragDismiss.FromTop(
                 atTop = { !excerptScroll.canScrollBackward },
@@ -458,14 +523,25 @@ fun FilePreviewScreen(
                         if (commentBody.isBlank()) {
                             showToast(commentEmptyLabel)
                         } else {
-                            forgeStore.addFileCommentReference(
-                                sessionId = sessionId,
-                                path = path,
-                                startLine = target.startLine,
-                                endLine = target.endLine,
-                                excerpt = target.excerpt,
-                                body = commentBody.trim(),
-                            )
+                            val start = target.startLine
+                            val end = target.endLine
+                            if (start != null && end != null) {
+                                forgeStore.addFileCommentReference(
+                                    sessionId = sessionId,
+                                    path = path,
+                                    startLine = start,
+                                    endLine = end,
+                                    excerpt = target.excerpt,
+                                    body = commentBody.trim(),
+                                )
+                            } else {
+                                forgeStore.addFileSelectionReference(
+                                    sessionId = sessionId,
+                                    path = path,
+                                    excerpt = target.excerpt,
+                                    body = commentBody.trim(),
+                                )
+                            }
                             showToast(commentAddedLabel)
                             commentTarget = null
                             selection = null
@@ -476,6 +552,8 @@ fun FilePreviewScreen(
         }
     }
 }
+
+private class LineIndexHolder(var value: Int? = null)
 
 /** One numbered source line; the gutter is the hit target for comment selection. */
 @Composable
@@ -490,10 +568,23 @@ private fun PreviewCodeLine(
     selected: Boolean,
     selectable: Boolean,
     onSelect: () -> Unit,
+    onLineTouched: () -> Unit = {},
 ) {
     val gutterColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     val background = if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent
-    Row(Modifier.fillMaxWidth().background(background)) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(background)
+            .pointerInput(number) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.pressed }) onLineTouched()
+                    }
+                }
+            },
+    ) {
         Box(
             modifier = Modifier
                 .width(48.dp)

@@ -3,6 +3,7 @@ package dev.dsh.mobile.mesh.ui.components
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -59,6 +60,32 @@ class QuoteSelectionTest {
 
         assertNotNull("The quote action must hand text to the composer", quoted)
         assertTrue("The whole selected word must be quoted: $quoted", quoted.orEmpty().contains("quoted"))
+    }
+
+    @Test
+    fun theToolbarCanNameTheCommentAction() {
+        var quoted: String? = null
+        val label = RuntimeEnvironment.getApplication().getString(R.string.forge_comment_action)
+        compose.setContent {
+            DshTheme {
+                QuoteSelectionHost(onQuoteText = { quoted = it }, actionLabel = label) {
+                    SelectionContainer {
+                        Box(Modifier.fillMaxSize()) {
+                            Text("comment phrase", Modifier.testTag("source"))
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("source").performTouchInput { longClick(Offset(10f, center.y)) }
+        compose.waitForIdle()
+        compose.onNodeWithText(label).performClick()
+        compose.waitForIdle()
+
+        assertNotNull("The comment action must hand text to the comment sheet", quoted)
+        assertTrue("The whole selected word must reach the comment sheet: $quoted", quoted.orEmpty().contains("comment"))
     }
 
     @Test

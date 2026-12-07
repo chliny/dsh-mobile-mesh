@@ -79,6 +79,7 @@ import dev.dsh.mobile.mesh.data.CommandOutcome
 import dev.dsh.mobile.mesh.data.SessionRow
 import dev.dsh.mobile.mesh.data.modelSelectable
 import dev.dsh.mobile.mesh.ui.components.ContextMeterDetail
+import dev.dsh.mobile.mesh.ui.components.QuoteSelectionHost
 import dev.dsh.mobile.mesh.ui.components.AppToastHost
 import dev.dsh.mobile.mesh.ui.components.ToggleRow
 import dev.dsh.mobile.mesh.ui.components.startedStates
@@ -90,6 +91,7 @@ import dev.dsh.mobile.mesh.ui.components.formatDurationMs
 import dev.dsh.mobile.mesh.ui.components.formatTokens
 import dev.dsh.mobile.mesh.ui.components.rememberAppToast
 import dev.dsh.mobile.mesh.ui.rememberConnectionManager
+import dev.dsh.mobile.mesh.ui.rememberQuoteToPendingDraft
 import dev.dsh.mobile.mesh.ui.rememberSessionStore
 import dev.dsh.mobile.mesh.ui.theme.DsSpacing
 import kotlinx.coroutines.flow.onSubscription
@@ -138,6 +140,7 @@ internal fun DetailsPanel(
     val subagents by store.subagents.collectAsStateWithLifecycle()
     val sessions by store.sessions.collectAsStateWithLifecycle()
     val currentSessionId by store.currentSessionId.collectAsStateWithLifecycle()
+    val quoteToPendingDraft = rememberQuoteToPendingDraft(currentSessionId)
     val currentAddress by store.currentSessionAddress.collectAsStateWithLifecycle()
     val stats by store.sessionStats.collectAsStateWithLifecycle()
     val usage by store.tokenUsage.collectAsStateWithLifecycle()
@@ -222,6 +225,15 @@ internal fun DetailsPanel(
             )
         },
     ) { innerPadding ->
+        QuoteSelectionHost(
+            onQuoteText = quoteToPendingDraft?.let { quote ->
+                { text ->
+                    quote(text)
+                    toast.second(context.getString(R.string.forge_comment_added))
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
         Box {
             Column(
                 modifier = Modifier
@@ -313,6 +325,7 @@ internal fun DetailsPanel(
                 }
             }
             AppToastHost(toast, modifier = Modifier.fillMaxWidth())
+        }
         }
     }
 

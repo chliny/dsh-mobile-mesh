@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -79,6 +80,31 @@ class QuestionCardSelectionGestureTest {
             "A long press on the question prompt must paint a selection highlight",
             changedPixels(before, after) > 0,
         )
+    }
+
+    @Test
+    fun theQuestionQuoteTargetWritesIntoTheCustomAnswerField() {
+        val target = QuestionQuoteTarget()
+        compose.setContent {
+            DshTheme {
+                QuestionsPanel(
+                    requestKey = "request",
+                    questions = listOf(card()),
+                    onSubmit = { null },
+                    onDismiss = { null },
+                    quoteTarget = target,
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        compose.runOnIdle { target.handler?.invoke("a quoted requirement") }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("question_custom_answer")
+            .assertTextContains("quoted requirement", substring = true)
+        compose.onNodeWithTag("question_custom_answer")
+            .assertTextContains(">", substring = true)
     }
 
     @Test

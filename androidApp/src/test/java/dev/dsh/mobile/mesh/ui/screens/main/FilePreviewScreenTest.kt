@@ -58,6 +58,46 @@ class FilePreviewScreenTest {
     }
 
     @Test
+    fun `a unique rendered markdown selection keeps its source line range`() {
+        val source = "# Title\n\nIntro paragraph.\n\n## Setup\nRun the app.\n"
+        val target = markdownCommentTarget(source, lineOffset = 1, selected = "Run the app.")!!
+
+        assertEquals(6, target.startLine)
+        assertEquals(6, target.endLine)
+        assertEquals("6", target.rangeLabel)
+        assertEquals("Run the app.", target.excerpt)
+    }
+
+    @Test
+    fun `rendered selection line numbers survive CRLF source text`() {
+        val target = markdownCommentTarget("first\r\nsecond\r\nthird", lineOffset = 1, selected = "third")!!
+
+        assertEquals(3, target.startLine)
+        assertEquals(3, target.endLine)
+    }
+
+    @Test
+    fun `a selection spanning source lines keeps both line numbers`() {
+        val target = markdownCommentTarget("alpha\nbeta\ngamma", lineOffset = 40, selected = "alpha\nbeta")!!
+
+        assertEquals(40, target.startLine)
+        assertEquals(41, target.endLine)
+        assertEquals("40–41", target.rangeLabel)
+    }
+
+    @Test
+    fun `an ambiguous or missing rendered selection does not invent lines`() {
+        val ambiguous = markdownCommentTarget("repeat\nrepeat", lineOffset = 1, selected = "repeat")!!
+        assertEquals(null, ambiguous.startLine)
+        assertEquals(null, ambiguous.rangeLabel)
+        assertEquals("repeat", ambiguous.excerpt)
+
+        val missing = markdownCommentTarget("some source", lineOffset = 1, selected = "not in source")!!
+        assertEquals(null, missing.startLine)
+        assertEquals("not in source", missing.excerpt)
+    }
+
+    @Test
     fun `non markdown files use syntax highlighting`() {
         assertFalse(isMarkdownPath("src/Main.kt"))
         assertFalse(isMarkdownPath("config.json"))
