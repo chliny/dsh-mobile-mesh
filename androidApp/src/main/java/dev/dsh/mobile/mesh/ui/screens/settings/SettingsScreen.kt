@@ -413,6 +413,7 @@ fun SettingsScreen(
         HarnessWebScreen(
             baseUrl = viewModel::webBaseUrl,
             launchToken = viewModel::webLaunchToken,
+            sessionCookie = viewModel::webSessionCookie,
             onClose = { webOpen = false },
         )
     }

@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,19 @@ internal fun harnessWebUrl(baseUrl: String, launchToken: String): String? {
 }
 
 /**
+ * Whether a stored session cookie belongs to the origin a WebView is about to load.
+ *
+ * The Host signs the cookie for the authority of the request that minted it, and rejects a
+ * cookie whose signed authority differs from the request's Host. A direct connection pairs and
+ * loads the same authority, while an SSH or ZeroTier local forward pairs with the Host's own
+ * authority and loads the relay's, so only the former may receive the cookie.
+ */
+internal fun harnessCookieOriginMatches(baseUrl: String, harnessAuthority: String): Boolean {
+    val authority = runCatching { java.net.URI(baseUrl.trim()).authority }.getOrNull() ?: return false
+    return authority.equals(harnessAuthority.trim(), ignoreCase = true)
+}
+
+/**
  * The whole Web UI. It is the only general way to render plugin pages: every plugin's
  * configuration page is a browser-half component registered into the Web shell, and the native
  * screens deliberately do not generate forms the Web does not show.
@@ -71,19 +85,39 @@ internal fun harnessWebUrl(baseUrl: String, launchToken: String): String? {
  * rebuilt uses the relay's current address instead of the one it had when the screen opened.
  */
 @Composable
-internal fun HarnessWebScreen(baseUrl: () -> String?, launchToken: () -> String, onClose: () -> Unit) {
+internal fun HarnessWebScreen(baseUrl: () -> String?, launchToken: () -> String,
+    sessionCookie: suspend () -> String?, onClose: () -> Unit) {
     val context = LocalContext.current
     fun currentUrl(): String? = baseUrl()?.let { harnessWebUrl(it, launchToken()) }
-    var pageUrl by remember { mutableStateOf(currentUrl()) }
+    var pageUrl by remember { mutableStateOf<String?>(null) }
     val authority = remember(pageUrl) { pageUrl?.let { runCatching { Uri.parse(it).authority }.getOrNull() } }
     val openExternal = remember(context) { { target: Uri ->
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, target)) }.isSuccess
     } }
     var webView by remember { mutableStateOf<WebView?>(null) }
-    var loading by remember { mutableStateOf(pageUrl != null) }
+    var ready by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var authFailed by remember { mutableStateOf(false) }
     var clearedHistory by remember { mutableStateOf(false) }
+
+    // Seed the WebView's cookie jar with the app's own session when it belongs to this origin.
+    // The Host accepts it in place of the launch token, so a direct connection keeps working
+    // even after the token was rotated; a relay origin gets nothing and falls back to the token.
+    LaunchedEffect(Unit) {
+        val url = currentUrl()
+        pageUrl = url
+        if (url != null) {
+            sessionCookie()?.let { cookie ->
+                // Keep the Host's own attributes: the cookie is a bearer credential, so the
+                // WebView must not let page script read it, and TLS keeps it off plain HTTP.
+                val secure = if (url.startsWith("https://")) "; Secure" else ""
+                CookieManager.getInstance().setCookie(url, "$cookie; Path=/; HttpOnly; SameSite=Strict$secure")
+            }
+        }
+        loading = url != null
+        ready = true
+    }
 
     fun reload() {
         val next = currentUrl()
@@ -120,8 +154,8 @@ internal fun HarnessWebScreen(baseUrl: () -> String?, launchToken: () -> String,
                     Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.common_refresh))
                 }
             }
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-            Box(Modifier.fillMaxSize()) {
+            if (loading || !ready) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (ready) Box(Modifier.fillMaxSize()) {
                 val url = pageUrl
                 if (url == null) {
                     Column(

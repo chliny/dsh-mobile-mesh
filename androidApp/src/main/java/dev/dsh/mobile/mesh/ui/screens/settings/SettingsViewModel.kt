@@ -76,6 +76,19 @@ class SettingsViewModel @Inject constructor(
     /** Launch token of the currently effective host, or blank when there is none. */
     fun webLaunchToken(): String = connectionManager.state.value.host?.launchToken.orEmpty()
 
+    /**
+     * The stored browser session cookie, when the WebView's origin is the authority the cookie
+     * was signed for. It authenticates the Web UI without the launch token; a relay origin
+     * (SSH/ZeroTier local forward) has another authority, so there the token stays the only
+     * credential the Host accepts.
+     */
+    suspend fun webSessionCookie(): String? {
+        val host = connectionManager.state.value.host ?: return null
+        val baseUrl = connectionManager.pairingBaseUrl(host)
+        if (!harnessCookieOriginMatches(baseUrl, host.harnessAuthority)) return null
+        return sessions.cookie(host)
+    }
+
     internal val accountConnection = merge(
         connectionManager.state.map { Unit },
         connectionManager.connectedGenerations.map { Unit },
