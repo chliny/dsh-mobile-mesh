@@ -204,6 +204,8 @@ internal fun Composer(
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
+    val quotePreviewColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val quotePreview = remember(quotePreviewColor) { QuotePreviewVisualTransformation(quotePreviewColor) }
     // A file that is still uploading has no receipt to cite yet, and one that failed never will;
     // the send affordance waits for the chips rather than sending a message that names neither.
     val attachmentsSettled = attachments.none { it is PendingAttachment.File && it.state !is FileUploadState.Ready }
@@ -270,6 +272,7 @@ internal fun Composer(
                 },
                 minLines = 1,
                 maxLines = 8,
+                visualTransformation = quotePreview,
                 textStyle = MaterialTheme.typography.bodyMedium,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
