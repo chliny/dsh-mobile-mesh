@@ -70,6 +70,7 @@ internal class ModelSettingsSchema(schema: JsonElement) {
     fun protocols(path: List<String>) = choices(field(path + "api"))
     fun reasoning(path: List<String>): List<String> = branches(field(path + listOf("models", "0", "reasoningEfforts")))
         .firstOrNull { it.modelString("type") == "dict" }?.let { choices(resolve(it["sKey"])) }.orEmpty()
+    fun retryPolicy(path: List<String>): RetryPolicyDefinition? = retryPolicyDefinition(field(path), ::resolve)
     private fun branches(node: JsonObject?) = (node?.get("list") as? JsonArray).orEmpty().mapNotNull(::resolve)
     private fun choices(node: JsonObject?) = branches(node).mapNotNull { it.modelString("value") }
 }

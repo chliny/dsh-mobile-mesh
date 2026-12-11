@@ -193,6 +193,14 @@ private fun ProviderSettingsEditor(namespace: SettingsNamespaceView, row: HostMo
         mutableStateOf(row?.raw.modelString("api") ?: row?.profile.modelString("api") ?: protocols.firstOrNull().orEmpty())
     }
     var key by remember(namespace, row) { mutableStateOf("") }
+    val retryDefinition = remember(schema, path) { schema.retryPolicy(path + "retryPolicy") }
+    val inheritedRetry = inherited?.get("retryPolicy") as? JsonObject
+    var retryPolicy by remember(namespace, row) {
+        mutableStateOf(storedRetryDraft(row?.raw?.get("retryPolicy"), retryDefinition, inheritedRetry))
+    }
+    var retryTexts by remember(namespace, row) { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var retryAddedCodes by remember(namespace, row) { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+    val retryFailure = retryDefinition?.let { retryPolicyFailure(retryPolicy, it, inheritedRetry) }
     val defaultModels = (inherited?.get("models") as? JsonArray)
         ?: (((schema.field(path + "models")?.get("meta") as? JsonObject)?.get("default")) as? JsonArray)
     var modelsOverride by remember(namespace, row) { mutableStateOf(row == null || row.raw?.get("models") is JsonArray) }
@@ -211,7 +219,7 @@ private fun ProviderSettingsEditor(namespace: SettingsNamespaceView, row: HostMo
     val validEndpoint = (!editingEndpoint && row != null) || (!custom && endpoint.isBlank()) || modelEndpointValid(effectiveEndpoint)
     val valid = (row != null || providerRoutePattern.matches(route)) && validEndpoint &&
         (!custom || (protocol in protocols && models.isNotEmpty())) &&
-        models.mapNotNull { it.modelString("id") }.distinct().size == models.size
+        models.mapNotNull { it.modelString("id") }.distinct().size == models.size && retryFailure == null
     val editorScroll = rememberScrollState()
     var editorViewport by remember { mutableStateOf(Rect.Zero) }
     AlertDialog(onDismissRequest = { if (enabled) { key = ""; onClose() } },
@@ -238,6 +246,20 @@ private fun ProviderSettingsEditor(namespace: SettingsNamespaceView, row: HostMo
                 }
                 if (editingKey) {
                     ModelTextField(R.string.plugins_native_web_key_input, key, writable, password = true) { key = it }
+                }
+                if (retryDefinition != null) {
+                    RetryPolicySection(retryDefinition, retryPolicy, inheritedRetry, retryFailure, writable,
+                        retryTexts, retryAddedCodes,
+                        onText = { field, text -> retryTexts = retryTexts + (field to text) },
+                        onCodeAdded = { field, code ->
+                            retryAddedCodes = retryAddedCodes + (field to (retryAddedCodes[field].orEmpty() + code).distinct())
+                        },
+                        onPolicy = { next ->
+                            if (next == null || next.modelString("mode") != retryPolicy?.modelString("mode")) {
+                                retryTexts = emptyMap()
+                            }
+                            retryPolicy = next
+                        })
                 }
                 OutlinedButton(onClick = {
                     showDiscovery = true
@@ -330,6 +352,7 @@ private fun ProviderSettingsEditor(namespace: SettingsNamespaceView, row: HostMo
                     if (editingName) put("displayName", name.trim().takeIf { it.isNotEmpty() }?.let(::JsonPrimitive))
                     if (custom) put("api", JsonPrimitive(protocol))
                     put("models", JsonArray(models).takeIf { modelsOverride })
+                    if (retryDefinition != null) put("retryPolicy", retryPolicy)
                 }
                 viewModel.saveProvider(namespace, row, route, updates, value)
             }) { Text(stringResource(R.string.common_save)) }
