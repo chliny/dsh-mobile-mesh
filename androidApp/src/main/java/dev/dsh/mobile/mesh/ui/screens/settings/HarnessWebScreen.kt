@@ -2,12 +2,15 @@ package dev.dsh.mobile.mesh.ui.screens.settings
 
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.net.Uri
+import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
-import android.webkit.WebResourceResponse
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -35,17 +38,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.dsh.mobile.mesh.BuildConfig
 import dev.dsh.mobile.mesh.R
 import dev.dsh.mobile.mesh.ui.theme.DsSpacing
+import kotlinx.coroutines.delay
 import java.net.URLEncoder
 
 /**
@@ -100,6 +107,10 @@ internal fun HarnessWebScreen(baseUrl: () -> String?, launchToken: () -> String,
     var failed by remember { mutableStateOf(false) }
     var authFailed by remember { mutableStateOf(false) }
     var clearedHistory by remember { mutableStateOf(false) }
+    var mainFrameError by remember { mutableStateOf(false) }
+    var rendererDead by remember { mutableStateOf(false) }
+    var generation by remember { mutableIntStateOf(0) }
+    val background = MaterialTheme.colorScheme.background.toArgb()
 
     // Seed the WebView's cookie jar with the app's own session when it belongs to this origin.
     // The Host accepts it in place of the launch token, so a direct connection keeps working
@@ -121,12 +132,32 @@ internal fun HarnessWebScreen(baseUrl: () -> String?, launchToken: () -> String,
 
     fun reload() {
         val next = currentUrl()
+        val live = webView
         pageUrl = next
         failed = false
         authFailed = false
+        mainFrameError = false
         clearedHistory = false
         loading = next != null
-        if (next == null) webView = null else webView?.loadUrl(next)
+        // A live WebView reloads in place and keeps its page state. A fresh one is built only when
+        // there is none, or when the system killed the renderer: a dead renderer never draws or
+        // delivers page callbacks again, so replacing it is the only recovery.
+        when {
+            next == null -> webView = null
+            live != null && !rendererDead -> live.loadUrl(next)
+            else -> generation++
+        }
+    }
+
+    // A request that never answers (an unreachable relay, a stalled Host) would otherwise leave
+    // the WebView blank forever with only its own background showing.
+    LaunchedEffect(loading, pageUrl) {
+        if (!loading) return@LaunchedEffect
+        delay(30_000)
+        if (loading) {
+            loading = false
+            failed = true
+        }
     }
 
     // The Web UI is an SPA without routes, so browser history is the only back it has; the
@@ -171,67 +202,96 @@ internal fun HarnessWebScreen(baseUrl: () -> String?, launchToken: () -> String,
                         Button(onClick = ::reload) { Text(stringResource(R.string.common_retry)) }
                     }
                 } else {
-                    AndroidView(
-                        modifier = Modifier.fillMaxSize(),
-                        factory = { ctx ->
-                            WebView(ctx).apply {
-                                if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
-                                setBackgroundColor(Color.TRANSPARENT)
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
-                                settings.allowFileAccess = false
-                                settings.allowContentAccess = false
-                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                                settings.useWideViewPort = true
-                                settings.loadWithOverviewMode = true
-                                CookieManager.getInstance().setAcceptCookie(true)
-                                webViewClient = object : WebViewClient() {
-                                    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                                        loading = true
-                                    }
-
-                                    override fun onPageFinished(view: WebView, url: String?) {
-                                        loading = false
-                                        // The token is the redirect source's query, so dropping the
-                                        // history once the clean page is up keeps it out of reach.
-                                        if (!clearedHistory) {
-                                            view.clearHistory()
-                                            clearedHistory = true
+                    key(generation) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { ctx ->
+                                WebView(ctx).apply {
+                                    if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
+                                    setBackgroundColor(background)
+                                    settings.javaScriptEnabled = true
+                                    settings.domStorageEnabled = true
+                                    settings.allowFileAccess = false
+                                    settings.allowContentAccess = false
+                                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                    settings.useWideViewPort = true
+                                    settings.loadWithOverviewMode = true
+                                    CookieManager.getInstance().setAcceptCookie(true)
+                                    webChromeClient = object : WebChromeClient() {
+                                        override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                                            if (BuildConfig.DEBUG) {
+                                                Log.d("HarnessWeb", "${message.message()} (${message.sourceId()}:${message.lineNumber()})")
+                                            }
+                                            return true
                                         }
                                     }
+                                    webViewClient = object : WebViewClient() {
+                                        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                                            loading = true
+                                            mainFrameError = false
+                                        }
 
-                                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                                        if (request.isForMainFrame) {
+                                        override fun onPageFinished(view: WebView, url: String?) {
+                                            loading = false
+                                            // A finish without a main-frame error means the load
+                                            // succeeded, including one the watchdog below already
+                                            // reported: say so instead of leaving the failure
+                                            // surface over a page that is up.
+                                            if (!mainFrameError) failed = false
+                                            // The token is the redirect source's query, so dropping the
+                                            // history once the clean page is up keeps it out of reach.
+                                            if (!clearedHistory) {
+                                                view.clearHistory()
+                                                clearedHistory = true
+                                            }
+                                        }
+
+                                        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                                            if (request.isForMainFrame) {
+                                                mainFrameError = true
+                                                loading = false
+                                                failed = true
+                                            }
+                                        }
+
+                                        // The Host answers a stale or missing launch token with its own
+                                        // minimal 401 page; say what to do instead of showing that text.
+                                        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                                            if (request.isForMainFrame && response.statusCode == 401) {
+                                                loading = false
+                                                authFailed = true
+                                            }
+                                        }
+
+                                        // A dead renderer leaves a black surface and stops delivering
+                                        // page callbacks; report it so retry can build a fresh WebView.
+                                        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                                            rendererDead = true
                                             loading = false
                                             failed = true
+                                            return true
+                                        }
+
+                                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                            val target = request.url
+                                            if (target.scheme != "http" && target.scheme != "https") return true
+                                            if (target.authority == authority) return false
+                                            return openExternal(target)
                                         }
                                     }
-
-                                    // The Host answers a stale or missing launch token with its own
-                                    // minimal 401 page; say what to do instead of showing that text.
-                                    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                                        if (request.isForMainFrame && response.statusCode == 401) {
-                                            loading = false
-                                            authFailed = true
-                                        }
-                                    }
-
-                                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                        val target = request.url
-                                        if (target.scheme != "http" && target.scheme != "https") return true
-                                        if (target.authority == authority) return false
-                                        return openExternal(target)
-                                    }
+                                    webView = this
+                                    rendererDead = false
+                                    loadUrl(url)
                                 }
-                                webView = this
-                                loadUrl(url)
-                            }
-                        },
-                        onRelease = {
-                            it.destroy()
-                            webView = null
-                        },
-                    )
+                            },
+                            onRelease = {
+                                // A replaced generation is released after the new factory already
+                                // bound itself, so only the current view may clear the reference.
+                                if (webView === it) webView = null
+                                it.destroy()
+                            },
+                        )
+                    }
                 }
                 if (failed || authFailed) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {

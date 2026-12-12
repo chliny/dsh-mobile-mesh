@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.dsh.mobile.mesh.connection.AppSettings
 import dev.dsh.mobile.mesh.connection.ConnectionManager
+import dev.dsh.mobile.mesh.connection.ConnectionPhase
 import dev.dsh.mobile.mesh.connection.ConnectionUiState
 import dev.dsh.mobile.mesh.connection.ConnectionTransfer
 import dev.dsh.mobile.mesh.connection.ConnectionTransferCodec
@@ -68,10 +69,20 @@ class SettingsViewModel @Inject constructor(
     )
 
     /**
-     * Live origin of the Host's Web UI: the relay (SSH/private network) while it is alive, the
-     * configured address otherwise. Recomputed per load so a rebuilt relay is followed.
+     * Live origin of the Host's Web UI, offered only while a connected generation owns the link.
+     *
+     * For an SSH or private-network host the state keeps the configured public address, which is
+     * not the DSH endpoint at all: opening it while disconnected hands the WebView a socket this
+     * phone cannot reach and leaves it waiting until the load times out. A launch token from an
+     * earlier generation may also be stale already, so the rule covers every transport instead of
+     * special-casing relays. Recomputed per load so a rebuilt relay is followed.
      */
-    fun webBaseUrl(): String? = connectionManager.state.value.host?.let { connectionManager.pairingBaseUrl(it) }
+    fun webBaseUrl(): String? {
+        val state = connectionManager.state.value
+        val host = state.host ?: return null
+        if (state.phase != ConnectionPhase.CONNECTED) return null
+        return connectionManager.pairingBaseUrl(host)
+    }
 
     /** Launch token of the currently effective host, or blank when there is none. */
     fun webLaunchToken(): String = connectionManager.state.value.host?.launchToken.orEmpty()
@@ -83,7 +94,9 @@ class SettingsViewModel @Inject constructor(
      * credential the Host accepts.
      */
     suspend fun webSessionCookie(): String? {
-        val host = connectionManager.state.value.host ?: return null
+        val state = connectionManager.state.value
+        if (state.phase != ConnectionPhase.CONNECTED) return null
+        val host = state.host ?: return null
         val baseUrl = connectionManager.pairingBaseUrl(host)
         if (!harnessCookieOriginMatches(baseUrl, host.harnessAuthority)) return null
         return sessions.cookie(host)
