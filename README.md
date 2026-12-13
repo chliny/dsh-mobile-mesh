@@ -108,8 +108,10 @@ Harness 0.2.3 moved the model catalog and native-desktop routes out of the `sess
 | `shared/` | Kotlin Multiplatform shared code |
 | `mock-harness/` | Test DeepSeek Harness API service |
 | `tailscale/` | Tailscale tsnet userspace component |
-| `third_party/libzt/` | ZeroTier libzt component |
+| `third_party/libzt/` | ZeroTier libzt git submodule (`mesh-hooks` branch, pinned) |
 | `scripts/` | Native and Mesh build scripts |
+
+A fresh clone must initialize the submodules before building: `git submodule update --init --recursive`. The pinned libzt commit and its nested `ext/ZeroTierOne`, `ext/lwip`, and `ext/lwip-contrib` submodules are what the native build compiles.
 
 ## References
 

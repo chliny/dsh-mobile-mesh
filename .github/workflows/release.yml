@@ -30,6 +30,10 @@ jobs:
     steps:
       - name: Check out tagged source
         uses: actions/checkout@v4
+        with:
+          # libzt and its own ext/ submodules are git submodules; the native
+          # build cannot configure without them.
+          submodules: recursive
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
