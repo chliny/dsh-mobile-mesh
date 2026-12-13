@@ -56,6 +56,7 @@ import dev.dsh.mobile.mesh.data.QuestionOutcome
 import dev.dsh.mobile.mesh.connection.ConnectionPhase
 import dev.dsh.mobile.mesh.data.DirectoryLevel
 import dev.dsh.mobile.mesh.data.SessionStore
+import dev.dsh.mobile.mesh.data.agentPresetSelectable
 import dev.dsh.mobile.mesh.ui.screens.main.PendingAttachment
 import dev.dsh.mobile.mesh.ui.components.ApprovalPanel
 import dev.dsh.mobile.mesh.ui.components.startedStates
@@ -995,7 +996,7 @@ internal fun ChatScreen(
                 catalog.copy(presets = catalog.presets.filterNot { it.isShippedPreset() && it.id in setOf("ptc", "minimal") })
             },
             currentPreset = currentSession?.agentPreset,
-            sessionBlank = currentSession?.blank ?: false,
+            selectable = agentPresetSelectable(conversation?.projections.orEmpty(), currentSession?.blank ?: false),
             store = store,
             onDismiss = { sheet = null },
         )

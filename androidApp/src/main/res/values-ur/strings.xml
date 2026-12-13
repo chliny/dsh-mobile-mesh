@@ -24,6 +24,9 @@
     <string name="common_back">واپس</string>
     <string name="terminal_new">نیا ٹرمینل</string>
     <string name="terminal_close">ٹرمینل بند کریں</string>
+    <string name="terminal_hand_back">ایجنٹ کو واپس دیں</string>
+    <string name="terminal_hand_back_confirm">shell سامنے نہیں ہے، اس لیے اس ٹرمینل میں چلنے والا پروگرام ایجنٹ کی لکھی ہوئی چیز وصول کر سکتا ہے۔ پھر بھی کنٹرول ایجنٹ کو واپس دیں؟</string>
+    <string name="terminal_hand_back_unavailable">یہ ٹرمینل ایجنٹ کو واپس نہیں دیا جا سکتا۔</string>
     <string name="common_edit">ترمیم کریں</string>
     <string name="common_rename">نام تبدیل کریں</string>
     <string name="common_archive">آرکائیو کریں</string>

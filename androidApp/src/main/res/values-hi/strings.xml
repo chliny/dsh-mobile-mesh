@@ -24,6 +24,9 @@
     <string name="common_back">वापस</string>
     <string name="terminal_new">नया टर्मिनल</string>
     <string name="terminal_close">टर्मिनल बंद करें</string>
+    <string name="terminal_hand_back">एजेंट को वापस दें</string>
+    <string name="terminal_hand_back_confirm">shell फ़ोरग्राउंड में नहीं है, इसलिए इस टर्मिनल में चल रहा कोई प्रोग्राम एजेंट के टाइप किए हुए इनपुट को प्राप्त कर सकता है। फिर भी नियंत्रण एजेंट को वापस दें?</string>
+    <string name="terminal_hand_back_unavailable">यह टर्मिनल एजेंट को वापस नहीं दिया जा सकता।</string>
     <string name="common_edit">संपादित करें</string>
     <string name="common_rename">नाम बदलें</string>
     <string name="common_archive">संग्रहित करें</string>

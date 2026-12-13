@@ -178,6 +178,8 @@ data class SubagentTimingProjection(
     @SerialName("active") val active: ActiveTurn? = null,
     /** Whether the last closed turn completed normally; absent while active or before a turn. */
     @SerialName("lastTurnCompleted") val lastTurnCompleted: Boolean? = null,
+    /** Epoch ms when the latest closed turn after the child's own descriptor ended (harness 0.3.0). */
+    @SerialName("lastTurnEndedAt") val lastTurnEndedAt: Long? = null,
 ) {
     /** One Host-measured open turn interval in epoch milliseconds. */
     @Serializable

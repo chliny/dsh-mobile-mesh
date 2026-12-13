@@ -40,6 +40,11 @@ data class WebTerminalInfo(
     @SerialName("origin") val origin: String? = null,
     /** Host input owner (`agent` or `user`), distinct from the writable attachment. */
     @SerialName("control") val control: String? = null,
+    /**
+     * True once the Agent that opened this terminal gave it up (harness 0.3.0): the user then
+     * controls it for good and `terminal/handBack` answers `unavailable`.
+     */
+    @SerialName("agentReleased") val agentReleased: Boolean? = null,
     /** Agent terminal's launch policy; absent on a user terminal or a legacy Host. */
     @SerialName("sandboxMode") val sandboxMode: String? = null,
 )

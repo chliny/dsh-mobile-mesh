@@ -24,6 +24,9 @@
     <string name="common_back">Назад</string>
     <string name="terminal_new">Новый терминал</string>
     <string name="terminal_close">Закрыть терминал</string>
+    <string name="terminal_hand_back">Вернуть агенту</string>
+    <string name="terminal_hand_back_confirm">Shell не на переднем плане, поэтому программа, запущенная в этом терминале, может получить то, что введёт агент. Всё равно вернуть управление агенту?</string>
+    <string name="terminal_hand_back_unavailable">Этот терминал нельзя вернуть агенту.</string>
     <string name="common_edit">Изменить</string>
     <string name="common_rename">Переименовать</string>
     <string name="common_archive">Архивировать</string>

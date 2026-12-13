@@ -60,6 +60,23 @@ class DshApiClientTerminalTest {
         val modernTransport = RecordingTransport("[${info.replace(",\"controllerId\":\"attach-1\"", "") }]")
         val modern = DshApiClient(modernTransport).terminalList("session-1") as RpcResult.Ok
         assertEquals(null, modern.value.single().controllerId)
+        // harness 0.3.0: absent on a Host that never published it, so an old payload stays readable.
+        assertEquals(null, terminal.agentReleased)
+        val releasedInfo = info.dropLast(1) + ",\"agentReleased\":true}"
+        val released = RecordingTransport("[$releasedInfo]")
+        val afterRelease = DshApiClient(released).terminalList("session-1") as RpcResult.Ok
+        assertEquals(true, afterRelease.value.single().agentReleased)
+    }
+
+    @Test
+    fun `hand back addresses the agent terminal and reads the bare outcome`() = runTest {
+        val transport = RecordingTransport("\"returned\"")
+        val result = DshApiClient(transport).terminalHandBack("agent-1", "term-1", confirmed = false)
+        transport.assertCall(
+            "terminal/handBack",
+            """{"agentId":"agent-1","id":"term-1","confirmed":false}""",
+        )
+        assertEquals("returned", (result as RpcResult.Ok).value)
     }
 
     @Test

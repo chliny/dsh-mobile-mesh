@@ -24,6 +24,9 @@
     <string name="common_back">পিছনে</string>
     <string name="terminal_new">নতুন টার্মিনাল</string>
     <string name="terminal_close">টার্মিনাল বন্ধ করুন</string>
+    <string name="terminal_hand_back">এজেন্টকে ফিরিয়ে দিন</string>
+    <string name="terminal_hand_back_confirm">shell সামনে নেই, তাই এই টার্মিনালে চলা কোনো প্রোগ্রাম এজেন্টের লেখা গ্রহণ করতে পারে। তবুও এজেন্টকে নিয়ন্ত্রণ ফিরিয়ে দেবেন?</string>
+    <string name="terminal_hand_back_unavailable">এই টার্মিনালটি এজেন্টকে ফিরিয়ে দেওয়া যায় না।</string>
     <string name="common_edit">সম্পাদনা</string>
     <string name="common_rename">নাম পরিবর্তন</string>
     <string name="common_archive">আর্কাইভ</string>

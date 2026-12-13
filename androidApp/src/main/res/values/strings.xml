@@ -31,6 +31,9 @@
     <string name="terminal_offline">Connect to the host to use the terminal</string>
     <string name="terminal_input_full">Terminal input is busy; retry after it catches up</string>
     <string name="terminal_input_unavailable">Terminal is not ready or is read-only</string>
+    <string name="terminal_hand_back">Hand back to Agent</string>
+    <string name="terminal_hand_back_confirm">The shell is not in the foreground, so a program running in this terminal may receive what the Agent types. Return control to the Agent anyway?</string>
+    <string name="terminal_hand_back_unavailable">This terminal cannot be handed back to the Agent.</string>
     <string name="workspace_files_title">Workspace files</string>
     <string name="workspace_files_refresh">Refresh files</string>
     <string name="workspace_files_binary">This file cannot be previewed as text.</string>

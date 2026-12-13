@@ -41,10 +41,12 @@ data class SessionSummary(
     /**
      * Coarse durable origin used by navigation surfaces; never proves resumability.
      *
-     * `"subagent"` for a delegated child and `"side"` for a side conversation (harness 0.2.3).
-     * Both are `undefined`-filtered out of `session/list` upstream, so a row carrying either is
-     * unexpected; either way only `"subagent"` means the subagent transcript routes apply, which
-     * is why callers compare against that literal instead of testing for non-null.
+     * `"subagent"` for a delegated child, `"side"` for a side conversation (harness 0.2.3) and
+     * `"rewind"` for a child that takes its history from an earlier cut of another Session
+     * (harness 0.3.0). Upstream lists only the first two out, so a `"rewind"` row arrives through
+     * `session/list` and is used like an ordinary Session; only `"subagent"` means the subagent
+     * transcript routes apply, which is why callers compare against that literal instead of
+     * testing for non-null.
      */
     @SerialName("origin") val origin: String? = null,
     /** Session working directory (header.cwd passthrough); absent when unrecorded. */

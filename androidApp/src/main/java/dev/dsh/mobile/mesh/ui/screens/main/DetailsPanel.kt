@@ -76,6 +76,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.SubagentListEntry
 import dev.dsh.mobile.mesh.core.wire.dto.TokenUsageView
 import dev.dsh.mobile.mesh.core.wire.dto.agentTeamView
 import dev.dsh.mobile.mesh.data.CommandOutcome
+import dev.dsh.mobile.mesh.data.agentPresetSelectable
 import dev.dsh.mobile.mesh.data.SessionRow
 import dev.dsh.mobile.mesh.data.modelSelectable
 import dev.dsh.mobile.mesh.ui.components.ContextMeterDetail
@@ -334,7 +335,7 @@ internal fun DetailsPanel(
         DetailsSheet.Presets -> PresetsSheet(
             presets = agentPresets,
             currentPreset = currentPreset,
-            sessionBlank = current?.blank ?: false,
+            selectable = agentPresetSelectable(conversation?.projections.orEmpty(), current?.blank ?: false),
             store = store,
             onDismiss = { sheet = null },
         )

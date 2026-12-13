@@ -32,11 +32,13 @@ DeepSeek Harness peut exécuter des commandes et lire ou écrire des fichiers su
 
 ## Compatibilité et référence du protocole
 
-Actuellement compatible jusqu'à DeepSeek Harness `v0.2.3-alpha.4` (`da0d984253`).
+Actuellement compatible jusqu'à DeepSeek Harness `v0.3.0-rc.1` (`bb6cdc3826`).
 
 L'app ne présume pas des capacités d'après un numéro de version : à la connexion, elle sonde les interfaces du Host pour décider si une capacité est disponible et quelle génération d'interface utiliser, et continue de fonctionner avec les Hosts anciens.
 
 Harness 0.2.3 a déplacé les routes du catalogue de modèles et du bureau natif hors de l’espace de noms `session` ; le client interroge d’abord la nouvelle route et ne revient à l’ancienne forme que lorsque le Host répond 404.
+
+Harness 0.3.0 liste les sessions d’origine `rewind` comme des sessions ordinaires, publie `agentPresetSelectable` pour que le choix du préréglage suive la règle du Host, et permet de rendre un terminal à son agent.
 
 ## Références
 

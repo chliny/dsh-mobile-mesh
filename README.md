@@ -93,11 +93,13 @@ DeepSeek Harness can execute commands and read or write files on its host. Any c
 
 ## Compatibility and protocol baseline
 
-Currently compatible up to DeepSeek Harness `v0.2.3-alpha.4` (`da0d984253`).
+Currently compatible up to DeepSeek Harness `v0.3.0-rc.1` (`bb6cdc3826`).
 
 The app does not assume capabilities from a version number: on connection it probes the Host's interfaces to decide whether a capability is available and which generation of interface to use, and it keeps working with older Hosts.
 
 Harness 0.2.3 moved the model catalog and native-desktop routes out of the `session` namespace; the client asks the new route first and falls back to the old spelling only when the Host answers 404.
+
+Harness 0.3.0 lists a `rewind` Session origin like an ordinary Session, publishes `agentPresetSelectable` so the preset picker follows the Host's own rule, and lets a person hand a terminal back to its Agent.
 
 ## Project structure
 

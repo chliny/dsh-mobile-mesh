@@ -24,6 +24,9 @@
     <string name="common_back">رجوع</string>
     <string name="terminal_new">محطة طرفية جديدة</string>
     <string name="terminal_close">إغلاق المحطة الطرفية</string>
+    <string name="terminal_hand_back">إعادة التحكم إلى الوكيل</string>
+    <string name="terminal_hand_back_confirm">الصدفة ليست في المقدمة، لذا قد يتلقى برنامج يعمل في هذه الطرفية ما يكتبه الوكيل. هل تريد إعادة التحكم إلى الوكيل على أي حال؟</string>
+    <string name="terminal_hand_back_unavailable">لا يمكن إعادة هذه الطرفية إلى الوكيل.</string>
     <string name="common_edit">تعديل</string>
     <string name="common_rename">إعادة تسمية</string>
     <string name="common_archive">أرشفة</string>

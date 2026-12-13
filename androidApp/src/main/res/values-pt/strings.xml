@@ -24,6 +24,9 @@
     <string name="common_back">Voltar</string>
     <string name="terminal_new">Novo terminal</string>
     <string name="terminal_close">Fechar terminal</string>
+    <string name="terminal_hand_back">Devolver ao agente</string>
+    <string name="terminal_hand_back_confirm">O shell não está em primeiro plano, então um programa em execução neste terminal pode receber o que o agente digitar. Devolver o controle ao agente mesmo assim?</string>
+    <string name="terminal_hand_back_unavailable">Este terminal não pode ser devolvido ao agente.</string>
     <string name="common_edit">Editar</string>
     <string name="common_rename">Renomear</string>
     <string name="common_archive">Arquivar</string>

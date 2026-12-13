@@ -30,6 +30,9 @@
     <string name="terminal_offline">连接主机后使用终端</string>
     <string name="terminal_input_full">终端输入繁忙，请稍后重试</string>
     <string name="terminal_input_unavailable">终端尚未就绪或当前为只读</string>
+    <string name="terminal_hand_back">交还给智能体</string>
+    <string name="terminal_hand_back_confirm">当前前台不是 shell，交还后智能体输入的内容可能被该终端里运行的程序接收。仍要交还给智能体吗？</string>
+    <string name="terminal_hand_back_unavailable">该终端无法交还给智能体。</string>
     <string name="workspace_files_title">工作区文件</string>
     <string name="workspace_files_refresh">刷新文件</string>
     <string name="common_edit">编辑</string>

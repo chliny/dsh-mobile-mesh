@@ -41,14 +41,14 @@ import kotlinx.coroutines.launch
 internal fun PresetsSheet(
     presets: AgentPresetListValue?,
     currentPreset: String?,
-    sessionBlank: Boolean,
+    selectable: Boolean,
     store: SessionStore,
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     AppBottomSheet(
         title = stringResource(R.string.presets_title),
-        subtitle = if (sessionBlank) null else stringResource(R.string.presets_locked),
+        subtitle = if (selectable) null else stringResource(R.string.presets_locked),
         onDismiss = onDismiss,
     ) {
         val entries = presets?.presets.orEmpty()
@@ -67,11 +67,11 @@ internal fun PresetsSheet(
         ) {
             entries.forEach { entry ->
                 val selected = entry.id == currentPreset
-                val selectable = sessionBlank && entry.broken == null
+                val enabled = selectable && entry.broken == null
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(enabled = selectable) {
+                        .clickable(enabled = enabled) {
                             scope.launch {
                                 if (store.selectAgentPreset(entry.id)) onDismiss()
                             }
@@ -86,7 +86,7 @@ internal fun PresetsSheet(
                                 style = MaterialTheme.typography.titleSmall,
                                 color = when {
                                     selected -> MaterialTheme.colorScheme.primary
-                                    selectable -> MaterialTheme.colorScheme.onSurface
+                                    enabled -> MaterialTheme.colorScheme.onSurface
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                             )

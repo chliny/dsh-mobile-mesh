@@ -1078,6 +1078,25 @@ class DshApiClient(
             put("rows", JsonPrimitive(rows))
         })
 
+    /**
+     * `terminal/handBack` — returns input control of an Agent terminal to its Agent (harness 0.3.0).
+     *
+     * Answers `returned`, `needs-confirmation` when the shell does not own the foreground and a
+     * program other than the shell may receive the Agent's input, or `unavailable` for a terminal
+     * the person opened, one its Agent released, or one that is not running. Older Hosts do not
+     * register the route and answer 404.
+     */
+    suspend fun terminalHandBack(agentId: String, id: String, confirmed: Boolean): RpcResult<String> =
+        call(
+            "terminal/handBack",
+            args {
+                put("agentId", JsonPrimitive(agentId))
+                put("id", JsonPrimitive(id))
+                put("confirmed", JsonPrimitive(confirmed))
+            },
+            String.serializer(),
+        )
+
     /** Close a terminal identity; the host makes repeated closes succeed. */
     suspend fun terminalClose(agentId: String, id: String): RpcResult<JsonElement> =
         call("terminal/close", args {

@@ -33,11 +33,13 @@ DeepSeek Harness 可以在主机上执行命令和读写文件。请优先使用
 
 ## 兼容版本与协议基线
 
-当前兼容至 DeepSeek Harness `v0.2.3-alpha.4`（`da0d984253`）。
+当前兼容至 DeepSeek Harness `v0.3.0-rc.1`（`bb6cdc3826`）。
 
 App 不按版本号假定能力，而是在连接时探测 Host 的接口，据此判断某项能力是否可用、该用哪一代接口，并继续兼容旧 Host。
 
 Harness 0.2.3 把模型目录和原生桌面相关路由移出了 `session` 命名空间；客户端先请求新路由，只有 Host 返回 404 时才回退到旧路由写法。
+
+Harness 0.3.0 把 `rewind` 来源的会话当作普通会话列出，发布 `agentPresetSelectable` 让预设选择跟随 Host 规则，并支持把终端交还给智能体。
 
 ## 参考
 

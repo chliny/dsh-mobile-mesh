@@ -24,6 +24,9 @@
     <string name="common_back">กลับ</string>
     <string name="terminal_new">เทอร์มินัลใหม่</string>
     <string name="terminal_close">ปิดเทอร์มินัล</string>
+    <string name="terminal_hand_back">คืนให้เอเจนต์</string>
+    <string name="terminal_hand_back_confirm">เชลล์ไม่ได้อยู่เบื้องหน้า โปรแกรมที่ทำงานในเทอร์มินัลนี้อาจได้รับสิ่งที่เอเจนต์พิมพ์ ยังต้องการคืนการควบคุมให้เอเจนต์หรือไม่</string>
+    <string name="terminal_hand_back_unavailable">ไม่สามารถคืนเทอร์มินัลนี้ให้เอเจนต์ได้</string>
     <string name="common_edit">แก้ไข</string>
     <string name="common_rename">เปลี่ยนชื่อ</string>
     <string name="common_archive">เก็บถาวร</string>

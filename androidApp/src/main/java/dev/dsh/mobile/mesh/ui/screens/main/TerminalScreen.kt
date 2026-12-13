@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Checkbox
@@ -136,6 +137,12 @@ internal fun TerminalScreen(sessionId: String, onBack: () -> Unit) {
     var selected by remember(sessionId) { mutableStateOf<String?>(null) }
     var status by remember(sessionId) { mutableStateOf("") }
     var agentControl by remember(sessionId) { mutableStateOf(false) }
+    // The selected terminal's Host facts, so the hand-back action can tell an Agent terminal the
+    // person took over from one whose Agent already released it.
+    var controlInfo by remember(sessionId) { mutableStateOf<WebTerminalInfo?>(null) }
+    var handBackConfirm by remember(sessionId) { mutableStateOf(false) }
+    // Another terminal's facts must not decide this one's action before its own frame arrives.
+    LaunchedEffect(selected) { controlInfo = null }
     var maxDimensions by remember(sessionId) { mutableStateOf(500 to 200) }
     var maxInputBytes by remember(sessionId) { mutableStateOf(65_536) }
     var modernAttachment by remember(sessionId) { mutableStateOf<Boolean?>(null) }
@@ -203,6 +210,27 @@ internal fun TerminalScreen(sessionId: String, onBack: () -> Unit) {
         status = terminalInputFailure(inputQueue, data, maxInputBytes)?.let {
             context.getString(if (it == TerminalInputFailure.UNAVAILABLE) R.string.terminal_input_unavailable else R.string.terminal_input_full)
         } ?: ""
+    }
+    /**
+     * Return input control of the selected terminal to its Agent.
+     *
+     * `needs-confirmation` asks the person to accept that a program other than the shell may
+     * receive the Agent's input; the dialog retries with `confirmed`.
+     */
+    suspend fun handBack(id: String, confirmed: Boolean) {
+        when (val result = manager.connectedApi?.terminalHandBack(sessionId, id, confirmed)) {
+            null -> status = context.getString(R.string.terminal_offline)
+            is RpcResult.Ok -> when (result.value) {
+                "returned" -> {
+                    agentControl = true
+                    controlInfo = controlInfo?.copy(control = "agent")
+                    status = ""
+                }
+                "needs-confirmation" -> handBackConfirm = true
+                else -> status = context.getString(R.string.terminal_hand_back_unavailable)
+            }
+            is RpcResult.Err -> status = result.error.message
+        }
     }
     LaunchedEffect(sessionId) {
         suspend fun updateFromHost(refreshRemote: Boolean) {
@@ -290,6 +318,7 @@ internal fun TerminalScreen(sessionId: String, onBack: () -> Unit) {
                     }
                     fun readControlInfo(frame: JsonObject): WebTerminalInfo? =
                         updateTerminalInfo(frame["info"]).also { info ->
+                            controlInfo = info
                             agentControl = info?.control?.let { it != "user" } == true
                         }
                     var sequence: Int? = null
@@ -403,7 +432,7 @@ internal fun TerminalScreen(sessionId: String, onBack: () -> Unit) {
                             render("terminalWrite", frame["data"]?.jsonPrimitive?.content.orEmpty())
                         }
                         "state" -> {
-                            updateTerminalInfo(frame["info"])
+                            controlInfo = updateTerminalInfo(frame["info"])
                             if (frame["info"]?.jsonObject?.get("state")?.jsonPrimitive?.content != "running") refresh(refreshRemote = true)
                         }
                     }
@@ -414,6 +443,7 @@ internal fun TerminalScreen(sessionId: String, onBack: () -> Unit) {
             finally {
                 modernInput?.close()
                 agentControl = false
+                controlInfo = null
                 inputQueue?.close()
                 inputQueue = null
                 resizeQueue?.close()
@@ -455,6 +485,23 @@ internal fun TerminalScreen(sessionId: String, onBack: () -> Unit) {
                 enabled = !creating && (!initialCreation.pending || status.isNotEmpty()),
                 colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
             ) { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.terminal_new)) }
+            val handBackAvailable = controlInfo?.let { info ->
+                info.origin == "agent" && info.control == "user" && info.agentReleased != true
+            } == true
+            if (handBackAvailable) {
+                IconButton(
+                    onClick = {
+                        val id = selected ?: return@IconButton
+                        scope.launch { handBack(id, confirmed = false) }
+                    },
+                    colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.KeyboardReturn,
+                        contentDescription = stringResource(R.string.terminal_hand_back),
+                    )
+                }
+            }
             IconButton(
                 onClick = {
                     val id = selected ?: return@IconButton
@@ -545,5 +592,17 @@ internal fun TerminalScreen(sessionId: String, onBack: () -> Unit) {
                 }) { Text(key) }
             }
         }
+    }
+    if (handBackConfirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.terminal_hand_back),
+            body = stringResource(R.string.terminal_hand_back_confirm),
+            confirmLabel = stringResource(R.string.common_ok),
+            onDismiss = { handBackConfirm = false },
+            onConfirm = {
+                handBackConfirm = false
+                selected?.let { id -> scope.launch { handBack(id, confirmed = true) } }
+            },
+        )
     }
 }
