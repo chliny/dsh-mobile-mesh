@@ -459,7 +459,7 @@
     <string name="plugins_empty">यह हार्नेस कोई प्लगइन सूचीबद्ध नहीं करता।</string>
     <string name="plugins_search_hint">प्लगइन फ़िल्टर करें</string>
     <string name="plugins_native_title">प्लगइन</string>
-    <string name="plugins_web_open">वेब पर खोलें</string>
+    <string name="settings_web_page">वेब पेज</string>
     <string name="plugins_web_title">वेब ऐप</string>
     <string name="plugins_web_unavailable">वेब ऐप खोलने के लिए होस्ट से कनेक्ट करें।</string>
     <string name="plugins_web_load_failed">वेब ऐप लोड नहीं हो सका।</string>

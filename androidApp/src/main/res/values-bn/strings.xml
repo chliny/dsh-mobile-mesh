@@ -459,7 +459,7 @@
     <string name="plugins_empty">এই হারনেস কোনো প্লাগইন তালিকাভুক্ত করে না।</string>
     <string name="plugins_search_hint">প্লাগইন ফিল্টার করুন</string>
     <string name="plugins_native_title">প্লাগইন</string>
-    <string name="plugins_web_open">ওয়েবে খুলুন</string>
+    <string name="settings_web_page">ওয়েব পৃষ্ঠা</string>
     <string name="plugins_web_title">ওয়েব অ্যাপ</string>
     <string name="plugins_web_unavailable">ওয়েব অ্যাপ খুলতে একটি হোস্টে সংযুক্ত হন।</string>
     <string name="plugins_web_load_failed">ওয়েব অ্যাপ লোড করা যায়নি।</string>

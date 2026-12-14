@@ -343,7 +343,6 @@ fun SettingsScreen(
                         inventory,
                         onOpenList = { if (inventory.managementAvailable) pluginManagerOpen = true else pluginsOpen = true },
                         onOpenDirectory = { pluginDirectory = it; pluginManagerOpen = true },
-                        onOpenWeb = { webOpen = true },
                     )
                 }
 
@@ -367,6 +366,12 @@ fun SettingsScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.settings_logs_export)) }
+                    // The Host's whole Web UI, not only the plugin pages: a diagnostic view for
+                    // anything the native screens render read-only or not at all.
+                    OutlinedButton(
+                        onClick = { webOpen = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.settings_web_page)) }
                 }
 
                 SettingsCard(stringResource(R.string.settings_about)) {
@@ -695,7 +700,7 @@ internal fun SettingsBlock(content: @Composable () -> Unit) {
  * provides the authoritative actions and dynamically registered configuration screens.
  */
 @Composable
-private fun PluginsCard(inventory: PluginInventorySnapshot, onOpenList: () -> Unit, onOpenDirectory: (PluginDirectory) -> Unit, onOpenWeb: () -> Unit) {
+private fun PluginsCard(inventory: PluginInventorySnapshot, onOpenList: () -> Unit, onOpenDirectory: (PluginDirectory) -> Unit) {
     SettingsCard(stringResource(R.string.settings_plugins)) {
         if (inventory.entries.isEmpty() && !inventory.managementAvailable) {
             Text(
@@ -721,12 +726,6 @@ private fun PluginsCard(inventory: PluginInventorySnapshot, onOpenList: () -> Un
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.plugins_native_installed_plugins)) }
         }
-        // Plugin pages are browser-half components of the Host's Web UI; the native screens do
-        // not generate forms the Web does not show, so this is the one general way to reach them.
-        OutlinedButton(
-            onClick = onOpenWeb,
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.plugins_web_open)) }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
