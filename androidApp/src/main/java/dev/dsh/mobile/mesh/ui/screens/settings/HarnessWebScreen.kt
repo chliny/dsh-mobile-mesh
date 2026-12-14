@@ -4,6 +4,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
@@ -207,6 +208,15 @@ internal fun HarnessWebScreen(baseUrl: () -> String?, launchToken: () -> String,
                             modifier = Modifier.fillMaxSize(),
                             factory = { ctx ->
                                 WebView(ctx).apply {
+                                    // Chromium computes the layout viewport during the first layout.
+                                    // A WebView created without layoutParams measures 0 there, and
+                                    // every vh/percentage height then resolves to 0 even after it is
+                                    // laid out: the page renders into a zero-height root, which
+                                    // looks like a blank surface.
+                                    layoutParams = ViewGroup.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                    )
                                     if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
                                     setBackgroundColor(background)
                                     settings.javaScriptEnabled = true
