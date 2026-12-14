@@ -291,7 +291,19 @@ internal fun HarnessWebScreen(baseUrl: () -> String?, launchToken: () -> String,
                                     }
                                     webView = this
                                     rendererDead = false
-                                    loadUrl(url)
+                                    // A load issued from the factory runs before the view is
+                                    // attached, and the page then reports document.visibilityState
+                                    // "hidden": dsh-notify-me treats that as away and sounds a
+                                    // "needs you" cue for a request the user already sees. Loading
+                                    // after attach makes the page visible from its first frame, and
+                                    // taking focus makes document.hasFocus() true so the plugin does
+                                    // not treat an on-screen page as an away tab either.
+                                    isFocusable = true
+                                    isFocusableInTouchMode = true
+                                    post {
+                                        requestFocus()
+                                        loadUrl(url)
+                                    }
                                 }
                             },
                             onRelease = {
