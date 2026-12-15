@@ -98,6 +98,16 @@ class MeshTransportManager @Inject constructor(
         zeroTier.noteDefaultNetworkChanged()
     }
 
+    /**
+     * End-to-end verification proved the retained ZeroTier path unusable.
+     *
+     * The cached direct paths that produced the failure may still be preferred for minutes, so the
+     * next recovery dial must reset them before it can black-hole its TCP SYNs.
+     */
+    fun noteRetainedPathStale() {
+        if (activeTransport() == MeshTransport.ZERO_TIER) zeroTier.noteDefaultNetworkChanged()
+    }
+
     suspend fun stop() {
         val connector = active ?: return
         active = null

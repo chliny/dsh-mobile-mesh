@@ -2416,6 +2416,10 @@ class ConnectionManager @Inject constructor(
                         }
                         if (claimed) {
                             Log.w("ConnectionManager", "Published generation probe failed; renewing transport")
+                            // The probe just proved the retained path cannot carry a request. Mark the
+                            // cached ZeroTier paths stale so the first recovery dial resets them
+                            // instead of spending its short budget on the same dead path.
+                            meshTransport.noteRetainedPathStale()
                             markCarrierRecoveryNeeded()
                             if (shouldArmRecoveryAfterProbeFailure(appInForeground, connectJob != null)) {
                                 probeRecoveryPending = true

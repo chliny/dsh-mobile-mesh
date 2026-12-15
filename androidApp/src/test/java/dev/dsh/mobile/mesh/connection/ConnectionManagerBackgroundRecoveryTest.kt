@@ -102,6 +102,52 @@ class ConnectionManagerBackgroundRecoveryTest {
     }
 
     @Test
+    fun `failed foreground probe marks the retained ZeroTier path stale before recovery dials`() = runBlocking {
+        val relayFailing = AtomicBoolean(false)
+        val events = CopyOnWriteArrayList<String>()
+        withConnectedHarness(
+            meshTransport = MeshTransport.ZERO_TIER,
+            relayAttempt = { port ->
+                if (relayFailing.get()) {
+                    events += "renew"
+                    throw MeshNotReady("test path unavailable")
+                }
+                MeshRelay("127.0.0.1", port)
+            },
+            onZeroTierReady = { zeroTier ->
+                Mockito.doAnswer {
+                    events += "stale"
+                    null
+                }.`when`(zeroTier).noteDefaultNetworkChanged()
+            },
+        ) { manager, harness, _, _, _ ->
+            // Hold the real probe request past its 6s ZeroTier timeout; a server-side error would
+            // still prove the host was reached and would not fail the probe.
+            harness.sessionHistory("settings/describe") {
+                delay(60_000)
+                JsonNull
+            }
+            relayFailing.set(true)
+            // Ignore any earlier handover notification from the setup phase; only the events
+            // after this marker belong to the failed foreground probe.
+            events.add("trigger")
+            val triggerIndex = events.indexOf("trigger")
+            manager.onAppBackgrounded()
+            manager.recoverForForeground(forceCheck = true)
+
+            await {
+                val after = events.drop(triggerIndex)
+                "stale" in after && "renew" in after
+            }
+            val after = events.drop(triggerIndex)
+            assertTrue(
+                "A failed foreground probe must mark the retained path stale before the first recovery dial",
+                after.indexOf("stale") < after.indexOf("renew"),
+            )
+        }
+    }
+
+    @Test
     fun `an old foreground probe cannot strand the replacement generation`() = runBlocking {
         val oldProbeStarted = CompletableDeferred<Unit>()
         val finishOldProbe = CompletableDeferred<Unit>()
@@ -366,6 +412,7 @@ class ConnectionManagerBackgroundRecoveryTest {
         meshTransport: MeshTransport? = null,
         relayAttempt: ((Int) -> MeshRelay)? = null,
         onManagerCallbacks: (Set<ConnectivityManager.NetworkCallback>) -> Unit = {},
+        onZeroTierReady: (ZeroTierConnector) -> Unit = {},
         block: suspend (ConnectionManager, MockHarness, Channel<HostGeneration>, AtomicInteger, HostGeneration) -> Unit,
     ) {
         val context = RuntimeEnvironment.getApplication()
@@ -392,6 +439,7 @@ class ConnectionManagerBackgroundRecoveryTest {
         val sessions = HarnessSessionStore(prefs, http)
         val clientFactory = HarnessClientFactory(http, sessions)
         val zeroTier = Mockito.mock(ZeroTierConnector::class.java)
+        onZeroTierReady(zeroTier)
         val tailscale = Mockito.mock(TailscaleConnector::class.java)
         val mesh = MeshTransportManager(zeroTier, tailscale)
         val ssh = SshTunnelManager(context, Mockito.mock(SshSecretStore::class.java))

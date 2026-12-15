@@ -341,8 +341,10 @@ class ZeroTierConnector @Inject constructor(
     }
 
     /**
-     * Android replaced its default network. The native node outlives the suspension, so the direct
-     * paths it learned on the previous underlay are still cached and preferred until they expire.
+     * Cached direct paths are no longer trustworthy: Android replaced its default network, or an
+     * end-to-end check against the retained node just failed. The native node outlives the
+     * suspension, so the paths it learned on the previous underlay stay cached and preferred until
+     * they expire.
      */
     fun noteDefaultNetworkChanged() {
         defaultNetworkChanged.set(true)
