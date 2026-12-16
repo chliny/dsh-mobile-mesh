@@ -917,20 +917,37 @@ private fun ChatListMenuItem(
     icon: ImageVector,
     selected: Boolean = false,
     danger: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val dangerColor = MaterialTheme.colorScheme.error
     val normalColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val disabledAlpha = 0.38f
     DropdownMenuItem(
         text = {
             Text(
                 text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (danger) dangerColor else MaterialTheme.colorScheme.onSurface,
+                color = when {
+                    !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = disabledAlpha)
+                    danger -> dangerColor
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
             )
         },
-        leadingIcon = { Icon(icon, contentDescription = null, tint = if (danger) dangerColor else normalColor) },
+        leadingIcon = {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = when {
+                    !enabled -> normalColor.copy(alpha = disabledAlpha)
+                    danger -> dangerColor
+                    else -> normalColor
+                },
+            )
+        },
         trailingIcon = { if (selected) Icon(Icons.Filled.Check, contentDescription = null) },
+        enabled = enabled,
         onClick = onClick,
     )
 }
@@ -1194,6 +1211,9 @@ private fun WorkspaceHeader(
     var deleting by remember { mutableStateOf(false) }
     var archivingAll by remember { mutableStateOf(false) }
     var archiveAllNotice by remember { mutableStateOf<String?>(null) }
+    val archivedIds by store.archivedSessionIds.collectAsStateWithLifecycle()
+    // The web menu keeps this action visible but disabled once every member is archived.
+    val archiveAllEnabled = workspace.sessionIds.any { it !in archivedIds }
     val rotation by animateFloatAsState(
         targetValue = if (collapsed) 0f else 90f,
         animationSpec = DsAnimations.chevron,
@@ -1283,15 +1303,10 @@ private fun WorkspaceHeader(
                 menuOpen = false
                 renaming = true
             },
-            // Nothing to archive is not an action worth offering; an empty workspace would only
-            // tell the Host to do nothing and leave the user wondering whether it worked.
-            onArchiveAll = if (sessionCount > 0) {
-                {
-                    menuOpen = false
-                    archivingAll = true
-                }
-            } else {
-                null
+            archiveAllEnabled = archiveAllEnabled,
+            onArchiveAll = {
+                menuOpen = false
+                archivingAll = true
             },
             onDelete = {
                 menuOpen = false
@@ -1373,7 +1388,8 @@ private fun WorkspaceMenu(
     onDismiss: () -> Unit,
     onNewSession: () -> Unit,
     onRename: () -> Unit,
-    onArchiveAll: (() -> Unit)?,
+    onArchiveAll: () -> Unit,
+    archiveAllEnabled: Boolean,
     onDelete: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -1385,14 +1401,13 @@ private fun WorkspaceMenu(
             onDismiss()
             onRename()
         }
-        onArchiveAll?.let { archiveAll ->
-            ChatListMenuItem(
-                stringResource(R.string.chatlist_workspace_archive_all),
-                Icons.Filled.Archive,
-            ) {
-                onDismiss()
-                archiveAll()
-            }
+        ChatListMenuItem(
+            stringResource(R.string.chatlist_workspace_archive_all),
+            Icons.Filled.Archive,
+            enabled = archiveAllEnabled,
+        ) {
+            onDismiss()
+            onArchiveAll()
         }
         HorizontalDivider()
         ChatListMenuItem(stringResource(R.string.chatlist_workspace_delete), Icons.Filled.Delete, danger = true) {
