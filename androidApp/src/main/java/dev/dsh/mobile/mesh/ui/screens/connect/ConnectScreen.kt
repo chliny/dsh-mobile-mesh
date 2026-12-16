@@ -61,6 +61,8 @@ import dev.dsh.mobile.mesh.connection.DiscoveredHost
 import dev.dsh.mobile.mesh.connection.HostConfig
 import dev.dsh.mobile.mesh.connection.MeshTransport
 import dev.dsh.mobile.mesh.connection.SshAuthentication
+import dev.dsh.mobile.mesh.connection.parseHostInput
+import dev.dsh.mobile.mesh.connection.withHttpsScheme
 import dev.dsh.mobile.mesh.ui.components.AppToastHost
 import dev.dsh.mobile.mesh.ui.components.rememberAppToast
 import dev.dsh.mobile.mesh.ui.components.ToggleRow
@@ -110,6 +112,7 @@ fun ConnectScreen(
     var connectionName by rememberSaveable { mutableStateOf("") }
     var host by rememberSaveable { mutableStateOf("") }
     var port by rememberSaveable { mutableStateOf("3080") }
+    var useTls by rememberSaveable { mutableStateOf(false) }
     var meshTransportKey by rememberSaveable { mutableStateOf("direct") }
     val meshTransport = MeshTransport.of(meshTransportKey)
     var zeroTierNetworkId by rememberSaveable { mutableStateOf("") }
@@ -197,6 +200,7 @@ fun ConnectScreen(
                 connectionName = saved.name
                 host = saved.host
                 port = saved.port.toString()
+                useTls = saved.useTls
                 meshTransportKey = saved.meshTransport?.storedValue ?: "direct"
                 zeroTierNetworkId = saved.zeroTierNetworkId.orEmpty()
                 zeroTierPlanetId = saved.zeroTierPlanetId
@@ -218,6 +222,8 @@ fun ConnectScreen(
                 connectionName = draft.name
                 host = draft.host
                 port = draft.port
+                // An older draft may carry a scheme but no switch value; the scheme still counts.
+                useTls = parseHostInput(draft.host)?.useTls ?: draft.useTls
                 meshTransportKey = draft.meshTransport
                 zeroTierNetworkId = draft.zeroTierNetworkId
                 zeroTierPlanetId = draft.zeroTierPlanetId
@@ -238,7 +244,7 @@ fun ConnectScreen(
     }
 
     LaunchedEffect(
-        restoredForKey, connectionName, host, port, meshTransportKey, zeroTierNetworkId, zeroTierPlanetId, zeroTierPlanetBase64,
+        restoredForKey, connectionName, host, port, useTls, meshTransportKey, zeroTierNetworkId, zeroTierPlanetId, zeroTierPlanetBase64,
         tailscaleHostname, sshEnabled, sshPort, sshUsername, sshAuthentication,
         sshPassword, sshPrivateKey, sshPrivateKeyPassphrase, launchToken,
         sshDshHost,
@@ -248,6 +254,7 @@ fun ConnectScreen(
                 name = connectionName,
                 host = host,
                 port = port,
+                useTls = useTls,
                 meshTransport = meshTransportKey,
                 zeroTierNetworkId = zeroTierNetworkId,
                 zeroTierPlanetId = zeroTierPlanetId,
@@ -323,7 +330,12 @@ fun ConnectScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextField(
                             value = host,
-                            onValueChange = { host = it },
+                            onValueChange = { value ->
+                                host = value
+                                // A typed scheme is an explicit choice; mirror it in the switch so
+                                // the two controls never disagree.
+                                parseHostInput(value)?.useTls?.let { useTls = it }
+                            },
                             modifier = Modifier.weight(1f),
                             placeholder = {
                                 Text(stringResource(R.string.connect_host_hint), style = MaterialTheme.typography.bodyMedium)
@@ -343,6 +355,17 @@ fun ConnectScreen(
                              enabled = fieldsEnabled,
                            colors = connectFieldColors(),
                         )
+                    }
+                    ToggleRow(
+                        label = stringResource(R.string.connect_https_enabled),
+                        checked = useTls,
+                        hint = stringResource(R.string.connect_https_hint),
+                        enabled = fieldsEnabled,
+                    ) {
+                        if (fieldsEnabled) {
+                            useTls = !useTls
+                            host = withHttpsScheme(host, useTls)
+                        }
                     }
                     val transportChoices = listOf(
                         "direct" to stringResource(R.string.connect_transport_direct),
@@ -543,6 +566,7 @@ fun ConnectScreen(
                     OutlinedButton(onClick = {
                             viewModel.saveConnection(
                                 existing = editingHost, name = connectionName, host = host, port = port,
+                                httpsEnabled = useTls,
                                 transport = meshTransport, networkId = zeroTierNetworkId,
                                 planetId = zeroTierPlanetId, planetBase64 = zeroTierPlanetBase64,
                                 tailscaleHostname = tailscaleHostname, sshEnabled = sshEnabled,
@@ -582,10 +606,10 @@ fun ConnectScreen(
                                 connectInFlight = false
                                 android.util.Log.w("ConnectScreen", "Connect rejected by form validation")
                             } else if (transport == null) viewModel.connectManual(
-                                connectionName, host, port, sshEnabled, sshPort, sshUsername, sshAuthentication,
+                                connectionName, host, port, useTls, sshEnabled, sshPort, sshUsername, sshAuthentication,
                                 sshPassword, sshPrivateKey, sshPrivateKeyPassphrase, sshDshHost, launchToken,
                             ) else viewModel.connectMesh(
-                                connectionName, host, port, transport, zeroTierNetworkId, tailscaleHostname,
+                                connectionName, host, port, useTls, transport, zeroTierNetworkId, tailscaleHostname,
                                 sshEnabled, sshPort, sshUsername, sshAuthentication,
                                 sshPassword, sshPrivateKey, sshPrivateKeyPassphrase,
                                 sshDshHost, zeroTierPlanetId, zeroTierPlanetBase64, launchToken,

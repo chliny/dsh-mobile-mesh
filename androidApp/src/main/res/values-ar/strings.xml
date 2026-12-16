@@ -50,6 +50,8 @@
     <string name="connect_zerotier_network_id">معرّف شبكة ZeroTier</string>
     <string name="connect_tailscale_hostname">اسم جهاز Tailscale (اختياري)</string>
     <string name="connect_mesh_hint">يستخدم مرحلا مشفرا خاصا بالتطبيق. لا ينشئ VPN للنظام ولا يغير حركة التطبيقات الأخرى.</string>
+    <string name="connect_https_enabled">استخدام HTTPS</string>
+    <string name="connect_https_hint">الاتصال عبر TLS بخادم DSH تم تشغيله باستخدام --tls-cert و--tls-key. يجب أن تكون الشهادة موثوقة على هذا الهاتف وأن تغطي المضيف أعلاه.</string>
     <string name="connect_scanning">جارٍ فحص شبكتك…</string>
     <string name="connect_scan">فحص الشبكة</string>
     <string name="connect_discovered">مثيلات Harness المكتشفة</string>

@@ -14,7 +14,8 @@ enum class MeshTransport(val storedValue: String) {
 
 /** A local relay opened by an embedded mesh stack. */
 data class MeshRelay(val host: String, val port: Int) {
-    val baseUrl: String get() = "http://$host:$port"
+    /** Origin for this relay, with the scheme the harness endpoint needs. */
+    fun baseUrl(useTls: Boolean): String = harnessBaseUrl(host, port, useTls)
 }
 
 /** The connector must remain running while the user completes authorization outside the app. */

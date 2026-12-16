@@ -50,6 +50,8 @@
     <string name="connect_zerotier_network_id">รหัสเครือข่าย ZeroTier</string>
     <string name="connect_tailscale_hostname">ชื่ออุปกรณ์ Tailscale (ไม่บังคับ)</string>
     <string name="connect_mesh_hint">ใช้รีเลย์เข้ารหัสส่วนตัวของแอป ไม่สร้าง VPN ของระบบและไม่เปลี่ยนการรับส่งข้อมูลของแอปอื่น</string>
+    <string name="connect_https_enabled">ใช้ HTTPS</string>
+    <string name="connect_https_hint">เชื่อมต่อผ่าน TLS ไปยังลิสเนอร์ DSH ที่เริ่มด้วย --tls-cert และ --tls-key ใบรับรองต้องเชื่อถือได้บนโทรศัพท์นี้และครอบคลุมโฮสต์ด้านบน</string>
     <string name="connect_scanning">กำลังสแกนเครือข่ายของคุณ…</string>
     <string name="connect_scan">สแกนเครือข่าย</string>
     <string name="connect_discovered">พบ Harness</string>

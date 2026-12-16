@@ -50,6 +50,8 @@
     <string name="connect_zerotier_network_id">Идентификатор сети ZeroTier</string>
     <string name="connect_tailscale_hostname">Имя устройства Tailscale (необязательно)</string>
     <string name="connect_mesh_hint">Используется зашифрованный ретранслятор только для приложения. Системный VPN не создаётся, трафик других приложений не меняется.</string>
+    <string name="connect_https_enabled">Использовать HTTPS</string>
+    <string name="connect_https_hint">Подключение по TLS к DSH, запущенному с --tls-cert и --tls-key. Сертификат должен быть доверенным для этого телефона и покрывать указанный выше хост.</string>
     <string name="connect_scanning">Сканирование вашей сети…</string>
     <string name="connect_scan">Сканировать сеть</string>
     <string name="connect_discovered">Обнаруженные Harness</string>

@@ -2731,11 +2731,10 @@ class ConnectionManager @Inject constructor(
         meshRelay: MeshRelay?,
         recovery: Boolean = false,
     ): String {
-        if (!config.sshEnabled) return meshRelay?.baseUrl ?: config.baseUrl
-        require(!config.useTls) { "TLS cannot be combined with the local SSH relay" }
+        if (!config.sshEnabled) return meshRelay?.baseUrl(config.useTls) ?: config.baseUrl
         val sshHost = meshRelay?.host ?: config.host
         val sshPort = meshRelay?.port ?: config.sshPort
-        return sshTunnel.start(config, sshHost, sshPort, recovery = recovery).baseUrl
+        return sshTunnel.start(config, sshHost, sshPort, recovery = recovery).baseUrl(config.useTls)
     }
 
 

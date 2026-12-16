@@ -19,9 +19,12 @@ data class HostConfig(
     val port: Int,
     val isLoopback: Boolean = false,
     /**
-     * Speak TLS to this endpoint. The harness itself never serves HTTPS — this is for a reverse
-     * proxy someone put in front of it (Caddy at `https://agent.home`, say), which is the only
-     * way it is ever reached over TLS.
+     * Speak TLS to this endpoint.
+     *
+     * DSH's own listener can serve HTTPS (`--tls-cert`/`--tls-key`), and a reverse proxy in front
+     * of a plain listener remains valid too. The certificate must be trusted by this device and
+     * cover the configured harness host: a mesh or SSH relay is dialled on the phone's loopback,
+     * but TLS still terminates at the DSH endpoint that host names.
      */
     val useTls: Boolean = false,
     val lastConnectedAt: Long = 0L,
@@ -66,6 +69,14 @@ data class HostConfig(
     /** What a card prints: the authority, scheme-qualified only when it is not the plain default. */
     val displayAddress: String get() = if (useTls) "https://$authority" else authority
 
+    /**
+     * The name this endpoint's certificate must cover.
+     *
+     * A mesh or SSH relay is addressed on the phone's loopback, but TLS still ends at the DSH
+     * host, so verification names that host rather than the relay.
+     */
+    val tlsServerName: String get() = if (sshEnabled) sshDshHost else host
+
 }
 
 @Serializable
@@ -81,6 +92,8 @@ data class ConnectionDraft(
     val name: String = "",
     val host: String = "",
     val port: String = "3080",
+    /** The form's HTTPS switch. A scheme typed into [host] is still an explicit override. */
+    val useTls: Boolean = false,
     val meshTransport: String = "direct",
     val zeroTierNetworkId: String = "",
     val zeroTierPlanetId: String? = null,

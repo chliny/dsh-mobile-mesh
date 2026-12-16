@@ -77,6 +77,26 @@ internal fun parseHostInput(raw: String): HostInput? {
 private fun String.toValidPort(): Int? = toIntOrNull()?.takeIf { it in 1..65535 }
 
 /**
+ * Decide TLS for one connection attempt.
+ *
+ * A scheme typed into the host field is an explicit request, so it wins; otherwise the form's
+ * HTTPS switch decides. A bare port 443 no longer implies TLS on its own, because that choice is
+ * now visible in the switch.
+ */
+internal fun resolveUseTls(scheme: Boolean?, httpsEnabled: Boolean): Boolean = scheme ?: httpsEnabled
+
+/**
+ * Rewrite a typed scheme after the HTTPS switch is toggled, so the field and the switch cannot
+ * contradict each other. A field with no scheme is left as it was typed.
+ */
+internal fun withHttpsScheme(raw: String, useTls: Boolean): String {
+    val trimmed = raw.trim()
+    val schemeEnd = trimmed.indexOf("://")
+    if (schemeEnd < 0) return raw
+    return (if (useTls) "https" else "http") + "://" + trimmed.substring(schemeEnd + 3)
+}
+
+/**
  * `host:port` as a URL requires it — an IPv6 literal goes back into brackets. The display
  * authority everywhere else stays bare; this form is only for building URLs.
  */

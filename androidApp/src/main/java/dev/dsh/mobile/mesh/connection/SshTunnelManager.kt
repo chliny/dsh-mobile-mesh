@@ -28,7 +28,10 @@ import net.schmizz.sshj.transport.kex.ECDHNistP
 import net.schmizz.sshj.transport.verification.HostKeyVerifier
 import net.schmizz.sshj.common.SecurityUtils
 
-data class SshRelay(val baseUrl: String)
+data class SshRelay(val host: String, val port: Int) {
+    /** Origin for this relay, with the scheme the harness endpoint needs. */
+    fun baseUrl(useTls: Boolean): String = harnessBaseUrl(host, port, useTls)
+}
 
 /** Owns one SSHJ local forwarder. SSH host-key verification is intentionally disabled. */
 @Singleton
@@ -53,7 +56,7 @@ class SshTunnelManager @Inject constructor(
     ): SshRelay = withContext(Dispatchers.IO) {
         require(config.sshEnabled)
         active?.takeIf { it.canReuse(config.id, sshHost, sshPort) }?.let {
-            Log.d(TAG, "Reusing authenticated SSH relay at ${it.relay.baseUrl} to $sshHost:$sshPort")
+            Log.d(TAG, "Reusing authenticated SSH relay at ${it.relay.baseUrl(config.useTls)} to $sshHost:$sshPort")
             return@withContext it.relay
         }
         Log.d(TAG, "Opening SSH relay to $sshHost:$sshPort")
@@ -179,14 +182,14 @@ class SshTunnelManager @Inject constructor(
                         .onFailure { Log.e(TAG, "SSH relay termination listener failed", it) }
                 }
             }, "dsh-ssh-forward").apply { isDaemon = true }
-            val relay = SshRelay("http://127.0.0.1:${activeServer.localPort}")
+            val relay = SshRelay("127.0.0.1", activeServer.localPort)
             // Publish the token before the listener can report a terminal event. A forwarder that
             // fails immediately must not be mistaken for a stale relay by ConnectionManager.
             active = ActiveTunnel(config.id, sshHost, sshPort, client, activeServer, activeForwarder, thread, relay, termination)
             thread.start()
             server = null
             forwarder = null
-            Log.d(TAG, "SSH local forward ready at ${relay.baseUrl} -> ${config.sshDshHost}:${config.port}")
+            Log.d(TAG, "SSH local forward ready at ${relay.baseUrl(config.useTls)} -> ${config.sshDshHost}:${config.port}")
             ConnectionTrace.record("ssh-phase", "phase=forward result=ok elapsedMs=${elapsedMs(relayStartedAt)} recovery=$recovery")
             relay
         } catch (error: Throwable) {

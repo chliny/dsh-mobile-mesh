@@ -82,7 +82,9 @@ class HarnessSessionStore @Inject constructor(
 
     suspend fun pair(host: HostConfig, baseUrl: String, tokenInput: String, hostHeader: String? = null): SessionExchange {
         val token = HarnessSession.tokenFrom(tokenInput) ?: return SessionExchange.Refused(0)
-        val outcome = HarnessSession.exchange(baseUrl, token, okHttpClient, hostHeader = hostHeader)
+        val outcome = HarnessSession.exchange(
+            baseUrl, token, okHttpClient.forTlsEndpoint(host), hostHeader = hostHeader,
+        )
         if (outcome is SessionExchange.Granted) {
             val endpoint = host.authEndpointKey()
             // The exchange time is the mint time the host signed into the cookie.

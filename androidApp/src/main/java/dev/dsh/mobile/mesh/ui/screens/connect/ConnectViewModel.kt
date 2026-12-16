@@ -25,6 +25,7 @@ import android.net.Uri
 import dev.dsh.mobile.mesh.connection.ProbeOutcome
 import dev.dsh.mobile.mesh.connection.ProbeTimeouts
 import dev.dsh.mobile.mesh.connection.parseHostInput
+import dev.dsh.mobile.mesh.connection.resolveUseTls
 import dev.dsh.mobile.mesh.core.wire.dto.HostDescription
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CompletableDeferred
@@ -507,6 +508,7 @@ class ConnectViewModel @Inject constructor(
         name: String,
         host: String,
         port: String,
+        httpsEnabled: Boolean,
         sshEnabled: Boolean,
         sshPort: String,
         sshUsername: String,
@@ -526,12 +528,11 @@ class ConnectViewModel @Inject constructor(
             fail(ConnectFailure.InvalidInput, attempted = null)
             return
         }
-        // An explicit scheme decides; otherwise port 443 means a TLS reverse proxy — the harness
-        // itself never serves there, and plaintext to a TLS port yields an answer no one can read.
-        val useTls = input.useTls ?: (portInt == 443)
+        // An explicit scheme decides; otherwise the form's HTTPS switch does.
+        val useTls = resolveUseTls(input.useTls, httpsEnabled)
         val sshPortInt = sshPort.trim().toIntOrNull()
         if (sshEnabled && (
-                useTls || sshPortInt !in 1..65535 || sshUsername.isBlank() ||
+                sshPortInt !in 1..65535 || sshUsername.isBlank() ||
                     sshDshHost.isBlank() ||
                     (sshAuthentication == SshAuthentication.PASSWORD && sshPassword.isEmpty()) ||
                     (sshAuthentication == SshAuthentication.PRIVATE_KEY && sshPrivateKey.isBlank())
@@ -552,6 +553,7 @@ class ConnectViewModel @Inject constructor(
                     host = input.host,
                     port = portInt,
                     isLoopback = isLoopback,
+                    useTls = useTls,
                     sshEnabled = true,
                     sshPort = sshPortInt!!,
                     sshUsername = sshUsername.trim(),
@@ -607,6 +609,7 @@ class ConnectViewModel @Inject constructor(
         name: String,
         host: String,
         port: String,
+        httpsEnabled: Boolean,
         transport: MeshTransport,
         networkId: String = "",
         hostname: String = "",
@@ -625,7 +628,7 @@ class ConnectViewModel @Inject constructor(
         val input = parseHostInput(host)
         val portInt = input?.port ?: port.trim().toIntOrNull()
         val sshPortInt = sshPort.trim().toIntOrNull()
-        if (input == null || portInt == null || portInt !in 1..65535 || input.useTls == true ||
+        if (input == null || portInt == null || portInt !in 1..65535 ||
             (transport == MeshTransport.ZERO_TIER && !networkId.trim().matches(Regex("[0-9a-fA-F]{16}"))) ||
             (sshEnabled && (sshPortInt !in 1..65535 || sshUsername.isBlank() || sshDshHost.isBlank() ||
                 (sshAuthentication == SshAuthentication.PASSWORD && sshPassword.isEmpty()) ||
@@ -637,13 +640,14 @@ class ConnectViewModel @Inject constructor(
         Log.d("ConnectViewModel", "Starting mesh connection to $authority transport=${transport.storedValue} ssh=$sshEnabled")
         localStage = ConnectStage.Reaching
         _state.update { it.copy(stage = ConnectStage.Reaching, failure = null, attempted = authority) }
+        val useTls = resolveUseTls(input.useTls, httpsEnabled)
         viewModelScope.launch {
             val config = hostsStore.rememberHost(
                 name = name,
                 host = input.host,
                 port = portInt,
                 isLoopback = false,
-                useTls = false,
+                useTls = useTls,
                 meshTransport = transport,
                 zeroTierNetworkId = networkId.trim().lowercase().takeIf { transport == MeshTransport.ZERO_TIER },
                 zeroTierPlanetId = zeroTierPlanetId?.takeIf { transport == MeshTransport.ZERO_TIER },
@@ -690,6 +694,7 @@ class ConnectViewModel @Inject constructor(
         name: String,
         host: String,
         port: String,
+        httpsEnabled: Boolean,
         transport: MeshTransport?,
         networkId: String,
         planetId: String?,
@@ -727,7 +732,7 @@ class ConnectViewModel @Inject constructor(
                 host = input.host,
                 port = portInt,
                 isLoopback = input.host == LOOPBACK || input.host == "localhost",
-                useTls = input.useTls ?: (portInt == 443),
+                useTls = resolveUseTls(input.useTls, httpsEnabled),
                 lastConnectedAt = existing?.lastConnectedAt ?: 0L,
                 lastHome = existing?.lastHome,
                 meshTransport = transport,

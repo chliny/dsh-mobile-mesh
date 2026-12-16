@@ -50,6 +50,8 @@
     <string name="connect_zerotier_network_id">ZeroTier نیٹ ورک ID</string>
     <string name="connect_tailscale_hostname">Tailscale ڈیوائس نام (اختیاری)</string>
     <string name="connect_mesh_hint">ایپ کے نجی خفیہ ریلے کو استعمال کرتا ہے۔ یہ سسٹم VPN نہیں بناتا اور دوسری ایپس کا ٹریفک تبدیل نہیں کرتا۔</string>
+    <string name="connect_https_enabled">HTTPS استعمال کریں</string>
+    <string name="connect_https_hint">--tls-cert اور --tls-key کے ساتھ شروع کیے گئے DSH لسنر سے TLS کے ذریعے جڑیں۔ سرٹیفکیٹ اس فون میں معتبر ہونا چاہیے اور اوپر دیے گئے ہوسٹ کا احاطہ کرنا چاہیے۔</string>
     <string name="connect_scanning">آپ کے نیٹ ورک کی اسکین ہو رہی ہے…</string>
     <string name="connect_scan">نیٹ ورک اسکین کریں</string>
     <string name="connect_discovered">دریافت شدہ Harness</string>

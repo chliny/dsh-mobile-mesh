@@ -87,6 +87,8 @@
     <string name="connect_tailscale_login_body">Complete Tailscale sign-in to finish connecting automatically.</string>
     <string name="connect_tailscale_open_browser">Open in browser</string>
     <string name="connect_mesh_hint">Uses an app-private encrypted relay. It does not create a system VPN or change other apps\' traffic.</string>
+    <string name="connect_https_enabled">Use HTTPS</string>
+    <string name="connect_https_hint">Connect over TLS to a DSH listener started with --tls-cert and --tls-key. The certificate must be trusted by this phone and cover the host above.</string>
     <string name="connect_ssh_enabled" translatable="false">Connect through SSH</string>
     <string name="connect_ssh_username" translatable="false">SSH username</string>
     <string name="connect_ssh_port" translatable="false">SSH port</string>

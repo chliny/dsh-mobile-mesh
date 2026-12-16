@@ -50,6 +50,8 @@
     <string name="connect_zerotier_network_id">ID de réseau ZeroTier</string>
     <string name="connect_tailscale_hostname">Nom de l\'appareil Tailscale (facultatif)</string>
     <string name="connect_mesh_hint">Utilise un relais chiffré privé à l\'application. Ne crée pas de VPN système et ne modifie pas le trafic des autres applications.</string>
+    <string name="connect_https_enabled">Utiliser HTTPS</string>
+    <string name="connect_https_hint">Connectez-vous en TLS à un DSH lancé avec --tls-cert et --tls-key. Le certificat doit être approuvé par ce téléphone et couvrir l\'hôte ci-dessus.</string>
     <string name="connect_scanning">Analyse de votre réseau…</string>
     <string name="connect_scan">Analyser le réseau</string>
     <string name="connect_discovered">Harnesses découverts</string>

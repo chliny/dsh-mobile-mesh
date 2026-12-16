@@ -67,6 +67,8 @@
     <string name="connect_zerotier_network_id">ZeroTier 网络 ID</string>
     <string name="connect_tailscale_hostname">Tailscale 设备名称（可选）</string>
     <string name="connect_mesh_hint">使用应用专属的加密中继，不会创建系统 VPN 或改变其他应用的流量。</string>
+    <string name="connect_https_enabled">使用 HTTPS</string>
+    <string name="connect_https_hint">通过 TLS 连接到以 --tls-cert 和 --tls-key 启动的 DSH 监听器。证书必须受本机信任，并覆盖上方的主机。</string>
     <string name="connect_scanning">正在扫描你的网络…</string>
     <string name="connect_scan">扫描网络</string>
     <string name="connect_discovered">发现到的 Harness</string>
