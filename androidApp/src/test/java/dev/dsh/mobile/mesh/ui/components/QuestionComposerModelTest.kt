@@ -233,8 +233,8 @@ class QuestionComposerModelTest {
 
     @Test
     fun `a quote into the multi-line answer keeps the blockquote`() {
-        assertEquals("> first\n> second", appendQuoteToAnswer("", "first\nsecond", singleLine = false))
-        assertEquals("answer\n\n> quoted", appendQuoteToAnswer("answer", "quoted", singleLine = false))
+        assertEquals("> first\n> second\n\n", appendQuoteToAnswer("", "first\nsecond", singleLine = false))
+        assertEquals("answer\n\n> quoted\n\n", appendQuoteToAnswer("answer", "quoted", singleLine = false))
     }
 
     @Test

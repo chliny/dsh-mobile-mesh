@@ -52,7 +52,8 @@ internal fun rememberChatDraftStore(): ChatDraftStore {
  *
  * Screens outside ChatScreen cannot write the live draft bucket directly; they append to the
  * process-scoped pending list, which ChatScreen merges when the Session's composer composes
- * again. Returns null when there is no Session to quote into.
+ * again. The quote ends with a blank line so the user's next input lands outside it. Returns
+ * null when there is no Session to quote into.
  */
 @Composable
 internal fun rememberQuoteToPendingDraft(sessionId: String?): ((String) -> Unit)? {
@@ -61,7 +62,7 @@ internal fun rememberQuoteToPendingDraft(sessionId: String?): ((String) -> Unit)
         sessionId?.let { sid ->
             { text ->
                 val quote = formatQuoteText(text)
-                if (quote.isNotBlank()) draftStore.appendPending(sid, quote)
+                if (quote.isNotBlank()) draftStore.appendPending(sid, quote + "\n\n")
             }
         }
     }

@@ -43,9 +43,11 @@ internal class QuotePreviewVisualTransformation(
         var blockStart = -1
         val blockLines = mutableListOf<String>()
 
-        fun flush(end: Int) {
+        fun flush(end: Int, terminator: String) {
             if (blockStart < 0) return
-            spans += QuoteSpan(blockStart, end, previewOf(blockLines))
+            // The line break after the last quoted line belongs to the atomic preview, so a caret
+            // at the quote's visible edge is already on the following line, outside the quote.
+            spans += QuoteSpan(blockStart, end, previewOf(blockLines) + terminator)
             blockStart = -1
             blockLines.clear()
         }
@@ -58,13 +60,12 @@ internal class QuotePreviewVisualTransformation(
                 if (blockStart < 0) blockStart = lineStart
                 blockLines += quotedLine
             } else {
-                // The newline before this line belongs between blocks, not to the quote.
-                flush(if (lineStart == 0) 0 else lineStart - 1)
+                flush(lineStart, "\n")
             }
             if (newline < 0) break
             lineStart = newline + 1
         }
-        flush(text.length)
+        flush(text.length, "")
         return spans
     }
 
@@ -91,8 +92,8 @@ private data class QuoteSpan(val start: Int, val end: Int, val preview: String)
 /**
  * Map the original draft offsets to the collapsed preview and back.
  *
- * The preview is atomic: a caret inside it maps to the end of the quote, so typing continues after
- * the quote instead of entering its hidden text.
+ * The preview is atomic: a caret inside it maps after the line break that ends the quote, so
+ * typing continues on the following line instead of entering its hidden text.
  */
 private class QuotePreviewOffsetMapping(private val spans: List<QuoteSpan>) : OffsetMapping {
     override fun originalToTransformed(offset: Int): Int {
