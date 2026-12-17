@@ -857,6 +857,11 @@ internal fun ChatScreen(
                         },
                         onDismiss = { refusalOf(store.dismissQuestions(questions.sessionId, questions.callId)) },
                         quoteTarget = questionQuoteTarget,
+                        remainingMs = questions.remainingMs,
+                        deadlineHeld = questions.deadlineHeld,
+                        onHoldDeadline = questions.timeoutId?.let {
+                            { scope.launch { store.holdQuestionTimeout(questions.sessionId) } }
+                        },
                     )
                 }
             }

@@ -424,6 +424,11 @@ data class AskUserQuestionRequestEvent(
     @SerialName("questions") val questions: List<AskUserQuestionItem> = emptyList(),
     /** Absent on legacy indefinite requests. Timed requests identify the tool call and claim mode. */
     @SerialName("wait") val wait: AskUserQuestionWait? = null,
+    /**
+     * Present on a blocking request with a Host-owned deadline (harness 0.3.0-rc.2). The client
+     * observes the deadline; it never claims or settles this request itself.
+     */
+    @SerialName("timeout") val timeout: AskUserQuestionTimeout? = null,
 )
 
 /** Foreground wait metadata from a timed `user-questions/request` waterfall. */

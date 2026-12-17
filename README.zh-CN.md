@@ -33,13 +33,15 @@ DeepSeek Harness 可以在主机上执行命令和读写文件。请优先使用
 
 ## 兼容版本与协议基线
 
-当前兼容至 DeepSeek Harness `v0.3.0-rc.1`（`bb6cdc3826`）。
+当前兼容至 DeepSeek Harness `v0.3.0-rc.3`（`d87fa15ef2`）。
 
 App 不按版本号假定能力，而是在连接时探测 Host 的接口，据此判断某项能力是否可用、该用哪一代接口，并继续兼容旧 Host。
 
 Harness 0.2.3 把模型目录和原生桌面相关路由移出了 `session` 命名空间；客户端先请求新路由，只有 Host 返回 404 时才回退到旧路由写法。
 
 Harness 0.3.0 把 `rewind` 来源的会话当作普通会话列出，发布 `agentPresetSelectable` 让预设选择跟随 Host 规则，并支持把终端交还给智能体。
+
+Harness 0.3.0-rc.2 为阻塞式提问加入了由 Host 持有的超时（请求上的 `timeout` 句柄，通过 `userQuestions/watchTimeout` 观察、`userQuestions/holdTimeout` 取消），并把侧边会话的创建从 `session/fork` 移到了单独的 `sidechat` 插件。
 
 App 设置中的「远程连接」与 Host 的 `remoteConnection` 插件同步：提供带 token 的访问地址与复制链接、二维码登录、配对申请审批和设备管理；未组合该插件的旧 Host 会显示为不可用。App 在连接成功时和打开内置 Web 页面前调用 `remoteConnection/loginUrl` 刷新保存的进程启动 token，使 Web 页始终使用当前 token 打开；旧 Host 没有该路由时继续使用已保存的 token。App 自身的连接登录支持启动 token、经已登录设备批准的配对码，以及扫描登录二维码。
 

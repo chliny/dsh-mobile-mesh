@@ -257,6 +257,8 @@
     <string name="questions_error_incomplete">Completa esta pregunta primero.</string>
     <string name="questions_submitting">Enviando…</string>
     <string name="questions_progress">%1$d / %2$d</string>
+    <string name="questions_timeout_countdown">Se rechazará en %1$ds</string>
+    <string name="questions_hold_deadline">Seguir esperando</string>
     <string name="questions_answer_refused">El Harness no aceptó esa respuesta (%1$s).</string>
     <string name="questions_answer_unsent">No se pudo contactar con el Harness.</string>
     <string name="subagents_title">Subagentes</string>

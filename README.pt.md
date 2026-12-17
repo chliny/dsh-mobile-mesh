@@ -32,13 +32,15 @@ O DeepSeek Harness pode executar comandos e ler ou escrever arquivos no host. N�
 
 ## Compatibilidade e referência do protocolo
 
-Atualmente compatível até DeepSeek Harness `v0.3.0-rc.1` (`bb6cdc3826`).
+Atualmente compatível até DeepSeek Harness `v0.3.0-rc.3` (`d87fa15ef2`).
 
 O app não presume capacidades pelo número de versão: ao conectar, sonda as interfaces do Host para decidir se uma capacidade está disponível e qual geração de interface usar, e continua funcionando com Hosts antigos.
 
 O Harness 0.2.3 moveu as rotas do catálogo de modelos e da área de trabalho nativa para fora do namespace `session`; o cliente consulta primeiro a rota nova e só recorre à forma antiga quando o Host responde 404.
 
 O Harness 0.3.0 lista as sessões de origem `rewind` como sessões comuns, publica `agentPresetSelectable` para que o seletor de predefinições siga a regra do Host e permite devolver um terminal ao seu agente.
+
+O Harness 0.3.0-rc.2 adicionou prazos pertencentes ao Host às perguntas bloqueantes (um identificador `timeout` na solicitação, observado por `userQuestions/watchTimeout` e desativado com `userQuestions/holdTimeout`), e moveu a criação de conversas laterais de `session/fork` para um plugin `sidechat` separado.
 
 Os ajustes incluem Conexão remota quando o Host compõe o plugin `remoteConnection`: o app reflete o endereço de acesso com seu link de login com token, o login por código QR, as aprovações de emparelhamento e o gerenciamento de dispositivos; um Host sem o plugin mostra o recurso como indisponível. Ao conectar e antes de abrir a página Web integrada, o app lê `remoteConnection/loginUrl` para atualizar o token de inicialização salvo, para que a Web abra sempre com o token atual; Hosts mais antigos continuam usando o token salvo. A própria conexão do app pode entrar com o token de inicialização, um código de emparelhamento aprovado pelo proprietário ou um código QR de login digitalizado.
 

@@ -93,13 +93,15 @@ DeepSeek Harness can execute commands and read or write files on its host. Any c
 
 ## Compatibility and protocol baseline
 
-Currently compatible up to DeepSeek Harness `v0.3.0-rc.1` (`bb6cdc3826`).
+Currently compatible up to DeepSeek Harness `v0.3.0-rc.3` (`d87fa15ef2`).
 
 The app does not assume capabilities from a version number: on connection it probes the Host's interfaces to decide whether a capability is available and which generation of interface to use, and it keeps working with older Hosts.
 
 Harness 0.2.3 moved the model catalog and native-desktop routes out of the `session` namespace; the client asks the new route first and falls back to the old spelling only when the Host answers 404.
 
 Harness 0.3.0 lists a `rewind` Session origin like an ordinary Session, publishes `agentPresetSelectable` so the preset picker follows the Host's own rule, and lets a person hand a terminal back to its Agent.
+
+Harness 0.3.0-rc.2 added Host-owned deadlines to blocking questions (a `timeout` handle on the request, observed through `userQuestions/watchTimeout` and disabled with `userQuestions/holdTimeout`), and moved side-conversation creation out of `session/fork` into a separate `sidechat` plugin.
 
 Settings includes Remote connection when the Host composes the `remoteConnection` plugin: the app mirrors the access address with its token-bearing login link, QR login, pairing approvals, and device management; a Host without the plugin reports the feature as unavailable. On connection and before opening the in-app Web page, the app reads `remoteConnection/loginUrl` to refresh the saved process launch token, so Web opens always use the current token; older Hosts keep using the saved token. The app's own connection can sign in with the launch token, an owner-approved pairing code, or a scanned login QR code.
 

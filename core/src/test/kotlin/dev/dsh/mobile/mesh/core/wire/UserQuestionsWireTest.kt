@@ -6,6 +6,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionIntent
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionItem
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionRequestEvent
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionWait
+import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionTimeoutEvent
 import dev.dsh.mobile.mesh.core.wire.dto.RemoteEventFrame
 import dev.dsh.mobile.mesh.core.wire.dto.RemoteEventFrameSerializer
 import dev.dsh.mobile.mesh.core.wire.dto.SessionProjectionsBlock
@@ -14,6 +15,8 @@ import dev.dsh.mobile.mesh.core.wire.dto.userQuestionsView
 import java.io.InputStream
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import okhttp3.OkHttpClient
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -121,6 +124,31 @@ class UserQuestionsWireTest {
         })
     }
 
+    @Test
+    fun `blocking timeout request names its host handle and older payloads carry none`() {
+        val timed = decodeFromString<AskUserQuestionRequestEvent>(
+            """{"questions":[],"timeout":{"id":"deadline-1"}}""",
+        )
+        assertEquals("deadline-1", timed.timeout?.id)
+        assertNull(timed.wait)
+        // A Host before 0.3.0-rc.2 sends no timeout; that stays an indefinite question.
+        val legacy = decodeFromString<AskUserQuestionRequestEvent>("""{"questions":[]}""")
+        assertNull(legacy.timeout)
+        assertNull(legacy.wait)
+    }
+
+    @Test
+    fun `hold timeout posts the agent and deadline id and reads a bare boolean`() = runTest {
+        val transport = RecordingTransport()
+        val result = DshApiClient(transport).userQuestionsHoldTimeout("agent-1", "deadline-1")
+        assertEquals(RpcResult.Ok(true), result)
+        assertEquals("/api/userQuestions/holdTimeout", transport.path)
+        val args = Json.parseToJsonElement(transport.body).jsonObject["payload"]!!.jsonObject["args"]!!.jsonObject
+        assertEquals(setOf("agentId", "id"), args.keys)
+        assertEquals("agent-1", args["agentId"]!!.jsonPrimitive.content)
+        assertEquals("deadline-1", args["id"]!!.jsonPrimitive.content)
+    }
+
     private class FakeChannel(private val receiver: WsChannelSink) : WsChannel("ws://localhost/unused", OkHttpClient(), receiver) {
         val sent = mutableListOf<String>()
         override fun start() { receiver.onOpen() }
@@ -148,6 +176,32 @@ class UserQuestionsWireTest {
         channel.receive("""{"type":"item","streamId":"$streamId","value":{"remainingMs":3210}}""")
         assertEquals(3210L, collector.await().remainingMs)
         assertTrue(channel.sent.any { Json.parseToJsonElement(it).jsonObject["type"]?.jsonPrimitive?.content == "cancel" })
+        mux.close()
+    }
+
+    @Test
+    fun `watch timeout opens mux with agent and deadline id and decodes both frames`() = runTest {
+        lateinit var channel: FakeChannel
+        val mux = RemoteStreamMux(channelFactory = { sink -> FakeChannel(sink).also { channel = it } })
+        mux.start()
+        val collector = async {
+            mux.userQuestionsWatchTimeout("agent-1", "deadline-1").take(2).toList()
+        }
+        testScheduler.runCurrent()
+        val opened = Json.parseToJsonElement(channel.sent.first()).jsonObject
+        assertEquals("userQuestions/watchTimeout", opened["endpoint"]!!.jsonPrimitive.content)
+        val args = opened["payload"]!!.jsonObject["args"]!!.jsonObject
+        assertEquals(setOf("agentId", "id"), args.keys)
+        assertEquals("agent-1", args["agentId"]!!.jsonPrimitive.content)
+        assertEquals("deadline-1", args["id"]!!.jsonPrimitive.content)
+        val streamId = opened["streamId"]!!.jsonPrimitive.content
+        channel.receive("""{"type":"item","streamId":"$streamId","value":{"remainingMs":3210}}""")
+        channel.receive("""{"type":"item","streamId":"$streamId","value":{"held":true}}""")
+        testScheduler.runCurrent()
+        assertEquals(
+            listOf(UserQuestionTimeoutEvent.Remaining(3210), UserQuestionTimeoutEvent.Held(true)),
+            collector.await(),
+        )
         mux.close()
     }
 }

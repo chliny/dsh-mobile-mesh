@@ -389,15 +389,13 @@ data class SessionForkRequest(
     @SerialName("atSeq") val atSeq: Int? = null,
     /** Optional newer-Host migration preflight; null preserves the Host default and legacy behavior. */
     @SerialName("allowMigration") val allowMigration: Boolean? = null,
-    /**
-     * Child classification; `"side"` records a side conversation whose `parentSessionId` is
-     * [sessionId]. Absent creates an ordinary Session.
-     *
-     * Always left null by this client: the field arrived in harness 0.2.3, and a Host older than
-     * that rejects an undeclared request member rather than ignoring it.
-     */
-    @SerialName("origin") val origin: String? = null,
 )
+
+/**
+ * Historical note: harness 0.2.3–0.3.0-rc.1 accepted an optional `origin: "side"` on
+ * `session/fork`. Harness 0.3.0-rc.2 removed it; side conversations are created by the separate
+ * `sidechat` plugin's own Remote route and this client never sent the field.
+ */
 
 /** Request payload of `session.models`. */
 @Serializable

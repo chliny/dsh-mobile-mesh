@@ -1024,6 +1024,17 @@ class DshApiClient(
 
     // ------------------------------------------------------------------ user questions
 
+    /**
+     * `userQuestions/holdTimeout` — permanently disable a blocking question's deadline while
+     * keeping it answerable (harness 0.3.0-rc.2). Answers whether the deadline belonged to this
+     * agent and the question was still open; older Hosts answer 404.
+     */
+    suspend fun userQuestionsHoldTimeout(agentId: String, id: String): RpcResult<Boolean> =
+        call("userQuestions/holdTimeout", args {
+            put("agentId", JsonPrimitive(agentId))
+            put("id", JsonPrimitive(id))
+        }, Boolean.serializer())
+
     /** Answer a continued timed call on its exact live root agent; false if it is no longer continued. */
     suspend fun userQuestionsAnswer(agentId: String, callId: String, answer: AskUserQuestionAnswer): RpcResult<Boolean> =
         call("userQuestions/answer", args {

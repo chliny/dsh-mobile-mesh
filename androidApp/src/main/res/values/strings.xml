@@ -435,6 +435,8 @@
     <string name="questions_error_incomplete">Please complete this question first.</string>
     <string name="questions_submitting">Submitting…</string>
     <string name="questions_progress">%1$d / %2$d</string>
+    <string name="questions_timeout_countdown">Rejecting in %1$ds</string>
+    <string name="questions_hold_deadline">Keep waiting</string>
     <string name="questions_answer_refused">The harness would not accept that answer (%1$s).</string>
     <string name="questions_answer_unsent">Question response could not be submitted: %1$s</string>
     <string name="subagents_title">Subagents</string>

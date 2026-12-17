@@ -257,6 +257,8 @@
     <string name="questions_error_incomplete">ตอบคำถามนี้ให้เสร็จก่อน</string>
     <string name="questions_submitting">กำลังส่ง…</string>
     <string name="questions_progress">%1$d / %2$d</string>
+    <string name="questions_timeout_countdown">จะถูกปฏิเสธใน %1$d วิ</string>
+    <string name="questions_hold_deadline">รอต่อไป</string>
     <string name="questions_answer_refused">Harness ไม่ยอมรับคำตอบนั้น (%1$s)</string>
     <string name="questions_answer_unsent">ไม่สามารถเชื่อมต่อกับ Harness</string>
     <string name="subagents_title">ซับเอเจนต์</string>

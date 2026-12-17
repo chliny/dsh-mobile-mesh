@@ -257,6 +257,8 @@
     <string name="questions_error_incomplete">पहले यह प्रश्न पूरा करें।</string>
     <string name="questions_submitting">भेजा जा रहा है…</string>
     <string name="questions_progress">%1$d / %2$d</string>
+    <string name="questions_timeout_countdown">%1$d सेकंड में अस्वीकृत होगा</string>
+    <string name="questions_hold_deadline">प्रतीक्षा जारी रखें</string>
     <string name="questions_answer_refused">Harness ने वह उत्तर स्वीकार नहीं किया (%1$s)।</string>
     <string name="questions_answer_unsent">Harness तक नहीं पहुँच सके।</string>
     <string name="subagents_title">उप-एजेंट</string>

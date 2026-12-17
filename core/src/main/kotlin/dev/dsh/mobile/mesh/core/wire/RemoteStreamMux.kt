@@ -1,5 +1,6 @@
 package dev.dsh.mobile.mesh.core.wire
 
+import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionTimeoutEvent
 import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionWaitRemaining
 import dev.dsh.mobile.mesh.core.wire.dto.RemoteStreamClientMessage
 import dev.dsh.mobile.mesh.core.wire.dto.RemoteStreamClientMessageSerializer
@@ -373,6 +374,17 @@ class RemoteStreamMux(
             "agentId" to kotlinx.serialization.json.JsonPrimitive(agentId),
             "callId" to kotlinx.serialization.json.JsonPrimitive(callId),
         ))).map { decodeFromJsonElement(UserQuestionWaitRemaining.serializer(), it) }
+
+    /**
+     * `userQuestions/watchTimeout` — observe a blocking question's Host-owned deadline without
+     * claiming or settling it (harness 0.3.0-rc.2). The stream yields the remaining time once,
+     * then either a hold confirmation or nothing when the request ends.
+     */
+    fun userQuestionsWatchTimeout(agentId: String, id: String): Flow<UserQuestionTimeoutEvent> =
+        openStream("userQuestions/watchTimeout", JsonObject(mapOf(
+            "agentId" to kotlinx.serialization.json.JsonPrimitive(agentId),
+            "id" to kotlinx.serialization.json.JsonPrimitive(id),
+        ))).map { decodeFromJsonElement(UserQuestionTimeoutEvent.serializer(), it) }
 
     /** Tear the socket down and fail every open logical stream. Idempotent. */
     fun close() {

@@ -297,6 +297,8 @@
     <string name="questions_error_incomplete">请先完成这道问题。</string>
     <string name="questions_submitting">正在提交…</string>
     <string name="questions_progress">%1$d / %2$d</string>
+    <string name="questions_timeout_countdown">%1$d 秒后超时拒绝</string>
+    <string name="questions_hold_deadline">继续等待</string>
     <string name="questions_answer_refused">Harness 未接受该答案（%1$s）。</string>
     <string name="questions_answer_unsent">问题回答提交失败：%1$s</string>
     <string name="subagents_title">子代理</string>

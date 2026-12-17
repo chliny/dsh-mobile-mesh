@@ -27,6 +27,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionIntent
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionItem
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionRequestEvent
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionWait
+import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionTimeoutEvent
 import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionsProjectionView
 import dev.dsh.mobile.mesh.core.wire.dto.CUSTOM_PRESET
 import dev.dsh.mobile.mesh.core.wire.dto.CommandDescriptor
@@ -319,6 +320,10 @@ data class PendingQuestions(
     val callId: String? = null,
     val foreground: Boolean = false,
     val remainingMs: Long? = null,
+    /** Host handle of a blocking question deadline (harness 0.3.0-rc.2); null on older Hosts and timed asks. */
+    val timeoutId: String? = null,
+    /** True once the Host confirmed expiry disabled, so no countdown or hold action remains. */
+    val deadlineHeld: Boolean = false,
 )
 
 /**
@@ -798,6 +803,7 @@ class SessionStore @Inject constructor(
     private val questionEventBySession = HashMap<String, String>() // sessionId -> eventId
     private val questionClientBySession = HashMap<String, String>() // sessionId -> generation clientId
     private val questionWaitJobs = HashMap<String, Job>() // eventId -> attached foreground wait
+    private val questionDeadlineJobs = HashMap<String, Job>() // eventId -> blocking deadline observer
 
     // Open-session fold state.
     private var currentId: String? = null
@@ -1517,7 +1523,7 @@ class SessionStore @Inject constructor(
                 val request = runCatching {
                     decodeFromJsonElement(AskUserQuestionRequestEvent.serializer(), frame.request)
                 }.getOrNull() ?: return
-                handleQuestionRequested(frame.eventId, frame.agentId, request.questions, frame.clientId, request.wait)
+                handleQuestionRequested(frame.eventId, frame.agentId, request.questions, frame.clientId, request.wait, request.timeout?.id)
             }
             else -> log("unhandled waterfall ${frame.event}")
         }
@@ -1532,6 +1538,7 @@ class SessionStore @Inject constructor(
      */
     private fun handleWaterfallCancelled(eventId: String) {
         questionWaitJobs.remove(eventId)?.cancel()
+        questionDeadlineJobs.remove(eventId)?.cancel()
         // A Web client can answer before Android has finished publishing its local registry. Use the
         // visible state as a second correlation source so a remote answer cannot leave a stale panel.
         val visibleApproval = _pendingApproval.value
@@ -1970,6 +1977,7 @@ class SessionStore @Inject constructor(
         questions: List<AskUserQuestionItem>,
         clientId: String?,
         wait: AskUserQuestionWait?,
+        timeoutId: String? = null,
     ) {
         if (shouldAttachQuestionWait(wait?.timed, wait?.callId)) {
             attachQuestionWait(eventId, sessionId, wait!!.callId, questions, clientId)
@@ -1986,7 +1994,80 @@ class SessionStore @Inject constructor(
             addPendingLocked(sessionId, kind)
             emitSessionsLocked()
         }
-        putQuestion(PendingQuestions(sessionId, eventId, questions))
+        putQuestion(PendingQuestions(sessionId, eventId, questions, timeoutId = timeoutId))
+        // A blocking question settles at expiry on the Host; the client only renders the deadline
+        // and may disable it, so nothing here claims or rejects the request.
+        if (timeoutId != null) observeQuestionDeadline(eventId, sessionId, timeoutId, clientId)
+    }
+
+    /**
+     * Observe a blocking question's Host-owned deadline through `userQuestions/watchTimeout`.
+     *
+     * The stream yields the remaining time once, then a hold confirmation or nothing when the
+     * request settles. Expiry is the Host's to enforce, so the countdown stops at zero and the
+     * question leaves through the usual waterfall cancellation.
+     */
+    private fun observeQuestionDeadline(eventId: String, sessionId: String, timeoutId: String, clientId: String?) {
+        questionDeadlineJobs.remove(eventId)?.cancel()
+        val generation = connectionManager.generation?.takeIf { it.clientId == clientId } ?: return
+        questionDeadlineJobs[eventId] = scope.launch {
+            var countdown: Job? = null
+            try {
+                generation.mux.userQuestionsWatchTimeout(sessionId, timeoutId).collect { event ->
+                    when (event) {
+                        is UserQuestionTimeoutEvent.Remaining -> {
+                            countdown?.cancel()
+                            countdown = launch { countdownQuestionDeadline(sessionId, eventId, event.remainingMs) }
+                        }
+                        is UserQuestionTimeoutEvent.Held -> {
+                            countdown?.cancel()
+                            updatePendingQuestion(sessionId, eventId) {
+                                it.copy(remainingMs = null, deadlineHeld = true)
+                            }
+                        }
+                    }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                log("question deadline observation failed for $timeoutId", failure)
+            } finally {
+                countdown?.cancel()
+                questionDeadlineJobs.remove(eventId)
+            }
+        }
+    }
+
+    /** Tick a blocking question's displayed remaining time until zero, a hold, or the card leaving. */
+    private suspend fun countdownQuestionDeadline(sessionId: String, eventId: String, remainingMs: Long) {
+        val deadline = android.os.SystemClock.elapsedRealtime() + remainingMs.coerceAtLeast(0L)
+        while (true) {
+            val left = (deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            var live = false
+            pendingQuestionsBySession.update { existing ->
+                val question = existing[sessionId]?.takeIf { it.rpcId == eventId }
+                if (question == null || question.deadlineHeld) {
+                    existing
+                } else {
+                    live = true
+                    existing + (sessionId to question.copy(remainingMs = left))
+                }
+            }
+            if (!live || left == 0L) return
+            delay(minOf(500L, left))
+        }
+    }
+
+    /** Apply [transform] to the pending question of one session only while it is still that request. */
+    private fun updatePendingQuestion(
+        sessionId: String,
+        eventId: String,
+        transform: (PendingQuestions) -> PendingQuestions,
+    ) {
+        pendingQuestionsBySession.update { existing ->
+            val question = existing[sessionId]?.takeIf { it.rpcId == eventId } ?: return@update existing
+            existing + (sessionId to transform(question))
+        }
     }
 
     /** Claim before showing a timed prompt; a failed claim must never offer an unanswerable card. */
@@ -2211,6 +2292,8 @@ class SessionStore @Inject constructor(
     private fun clearGenerationPendingInteractions() {
         questionWaitJobs.values.forEach(Job::cancel)
         questionWaitJobs.clear()
+        questionDeadlineJobs.values.forEach(Job::cancel)
+        questionDeadlineJobs.clear()
         synchronized(lock) {
             pendingKinds.clear()
             approvalRequests.clear()
@@ -3855,6 +3938,34 @@ class SessionStore @Inject constructor(
     }
 
     /**
+     * Permanently disable the current blocking question's deadline at the person's request.
+     *
+     * The Host confirms the hold through the watch stream as well; this reflects the answer at
+     * once so the countdown clears without waiting for the frame. False means no deadline is live
+     * any more (expired or already held by someone else), which needs no error.
+     */
+    suspend fun holdQuestionTimeout(sessionId: String): Boolean {
+        val question = pendingQuestionsBySession.value[sessionId] ?: return false
+        val timeoutId = question.timeoutId ?: return false
+        if (question.deadlineHeld) return true
+        val api = apiOrNull() ?: return false
+        return when (val result = api.userQuestionsHoldTimeout(sessionId, timeoutId)) {
+            is RpcResult.Ok -> {
+                if (result.value) {
+                    updatePendingQuestion(sessionId, question.rpcId) {
+                        it.copy(remainingMs = null, deadlineHeld = true)
+                    }
+                }
+                result.value
+            }
+            is RpcResult.Err -> {
+                setConnectionError(result.error.message)
+                false
+            }
+        }
+    }
+
+    /**
      * Answers a pending question batch.
      *
      * The payload is serialized from a typed DTO rather than assembled by hand, and that is the
@@ -3863,6 +3974,8 @@ class SessionStore @Inject constructor(
      * therefore reached the wire, was accepted, and simply never reached the model — the user's
      * typed answer deleted in transit with nothing to show for it.
      */
+
+
     suspend fun answerQuestions(sessionId: String, answer: AskUserQuestionAnswer, callId: String? = null): QuestionOutcome {
         if (callId != null && pendingQuestionsBySession.value[sessionId]?.callId != callId) {
             val continued = userQuestions.value?.active?.any { it.callId == callId && it.state == "continued" } == true
@@ -3896,6 +4009,7 @@ class SessionStore @Inject constructor(
 
     /** Remove a question panel after the host accepts the matching response. */
     private fun clearQuestions(sessionId: String, eventId: String) {
+        questionDeadlineJobs.remove(eventId)?.cancel()
         synchronized(lock) {
             if (questionEventBySession[sessionId] != eventId) return
             questionEventBySession.remove(sessionId)

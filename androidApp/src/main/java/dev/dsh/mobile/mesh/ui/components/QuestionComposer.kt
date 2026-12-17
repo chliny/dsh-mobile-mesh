@@ -100,6 +100,12 @@ internal fun QuestionsPanel(
     onDismiss: suspend () -> String?,
     quoteTarget: QuestionQuoteTarget? = null,
     modifier: Modifier = Modifier,
+    /** Remaining time on a Host-owned deadline, or on a claimed foreground wait; null when none. */
+    remainingMs: Long? = null,
+    /** True once the Host confirmed a blocking deadline disabled; no countdown, no hold action. */
+    deadlineHeld: Boolean = false,
+    /** Disables the blocking deadline; null when this request has none (older Hosts and timed asks). */
+    onHoldDeadline: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
 
@@ -214,6 +220,32 @@ internal fun QuestionsPanel(
                     onToggle = { minimized = !minimized },
                     onDismiss = { send { onDismiss() } },
                 )
+
+                // A blocking question is rejected by the Host when this countdown runs out; the hold
+                // keeps it answerable. A claimed foreground wait shows its countdown the same way.
+                val holdAvailable = onHoldDeadline != null && !deadlineHeld
+                if (remainingMs != null || holdAvailable) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (remainingMs != null) {
+                            Text(
+                                stringResource(
+                                    R.string.questions_timeout_countdown,
+                                    (remainingMs + 999L) / 1000L,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        if (holdAvailable) {
+                            TextButton(onClick = onHoldDeadline, enabled = !busy) {
+                                Text(stringResource(R.string.questions_hold_deadline))
+                            }
+                        }
+                    }
+                }
 
                 if (!minimized) {
                     QuestionBody(
