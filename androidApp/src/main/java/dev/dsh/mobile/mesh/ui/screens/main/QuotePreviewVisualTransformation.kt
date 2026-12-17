@@ -45,8 +45,8 @@ internal class QuotePreviewVisualTransformation(
 
         fun flush(end: Int, terminator: String) {
             if (blockStart < 0) return
-            // The line break after the last quoted line belongs to the atomic preview, so a caret
-            // at the quote's visible edge is already on the following line, outside the quote.
+            // The separator after the last quoted line belongs to the atomic preview, so typing
+            // at the quote's visible edge keeps the blank line the sent Markdown needs to end it.
             spans += QuoteSpan(blockStart, end, previewOf(blockLines) + terminator)
             blockStart = -1
             blockLines.clear()
@@ -59,8 +59,14 @@ internal class QuotePreviewVisualTransformation(
             if (quotedLine != null) {
                 if (blockStart < 0) blockStart = lineStart
                 blockLines += quotedLine
-            } else {
-                flush(lineStart, "\n")
+            } else if (blockStart >= 0) {
+                // A Markdown blockquote needs a blank line to end: with a single line break the
+                // following paragraph is a lazy continuation and is still quoted on screen.
+                // Consume the entire line-break run so the blank separator stays inside the
+                // atomic preview and cannot be filled by typing at its edge.
+                var end = lineStart
+                while (end < text.length && text[end] == '\n') end++
+                flush(end, text.substring(lineStart - 1, end))
             }
             if (newline < 0) break
             lineStart = newline + 1
@@ -92,8 +98,8 @@ private data class QuoteSpan(val start: Int, val end: Int, val preview: String)
 /**
  * Map the original draft offsets to the collapsed preview and back.
  *
- * The preview is atomic: a caret inside it maps after the line break that ends the quote, so
- * typing continues on the following line instead of entering its hidden text.
+ * The preview is atomic: a caret inside it maps after the blank-line separator that ends the
+ * quote, so typing continues outside the blockquote instead of entering its hidden text.
  */
 private class QuotePreviewOffsetMapping(private val spans: List<QuoteSpan>) : OffsetMapping {
     override fun originalToTransformed(offset: Int): Int {

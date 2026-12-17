@@ -52,14 +52,14 @@ class QuotePreviewTransformationTest {
         val previewStart = transformed.text.text.indexOf('“')
         val quoteStart = sourceText.indexOf("> first")
         val quoteEnd = sourceText.indexOf("\n\nworld")
-        val afterQuote = quoteEnd + 1
-        val previewEnd = transformed.text.text.indexOf('”') + 2
+        val replyStart = sourceText.indexOf("world")
+        val previewEnd = transformed.text.text.indexOf('”') + 3
 
         assertEquals(previewStart, transformed.offsetMapping.originalToTransformed(quoteStart))
-        assertEquals(afterQuote, transformed.offsetMapping.transformedToOriginal(previewStart + 3))
+        assertEquals(replyStart, transformed.offsetMapping.transformedToOriginal(previewStart + 3))
         assertEquals(previewEnd, transformed.offsetMapping.originalToTransformed(quoteEnd))
-        assertEquals(previewEnd, transformed.offsetMapping.originalToTransformed(afterQuote))
-        assertEquals(afterQuote, transformed.offsetMapping.transformedToOriginal(previewEnd))
+        assertEquals(previewEnd, transformed.offsetMapping.originalToTransformed(replyStart))
+        assertEquals(replyStart, transformed.offsetMapping.transformedToOriginal(previewEnd))
         assertEquals(transformed.text.text.length, transformed.offsetMapping.originalToTransformed(sourceText.length))
         assertEquals(sourceText.length, transformed.offsetMapping.transformedToOriginal(transformed.text.text.length))
     }
@@ -73,10 +73,10 @@ class QuotePreviewTransformationTest {
             transformed.text.text.indexOf('”') + 1,
         )
 
-        assertEquals("> quoted\n".length, caret)
+        assertEquals(sourceText.length, caret)
         val typedSpace = sourceText.substring(0, caret) + " " + sourceText.substring(caret)
         assertEquals(
-            "“quoted”\n \n",
+            "“quoted”\n\n ",
             QuotePreviewVisualTransformation(Color.Black).filter(AnnotatedString(typedSpace)).text.text,
         )
         val typedNewline = sourceText.substring(0, caret) + "\n" + sourceText.substring(caret)
@@ -85,8 +85,9 @@ class QuotePreviewTransformationTest {
             QuotePreviewVisualTransformation(Color.Black).filter(AnnotatedString(typedNewline)).text.text,
         )
         val typedReply = sourceText.substring(0, caret) + "hello" + sourceText.substring(caret)
+        assertEquals("> quoted\n\nhello", typedReply)
         assertEquals(
-            "“quoted”\nhello\n",
+            "“quoted”\n\nhello",
             QuotePreviewVisualTransformation(Color.Black).filter(AnnotatedString(typedReply)).text.text,
         )
     }
