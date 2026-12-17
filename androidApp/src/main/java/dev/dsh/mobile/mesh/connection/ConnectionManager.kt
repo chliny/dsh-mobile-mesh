@@ -1382,9 +1382,6 @@ class ConnectionManager @Inject constructor(
             if (!shouldRunTransportReadyCallback(reconnect, preservePendingIdentity)) {
                 renewSessionBeforeHandshakeIfDue(config, baseUrl)
             }
-            activeFileApi = runCatching { clientFactory.fileApiFor(config, baseUrl) }
-                .onFailure { Log.w("ConnectionManager", "Failed to build the Host file route client", it) }
-                .getOrNull()
             Log.d("ConnectionManager", "Transport ready callback about to run baseUrl=$baseUrl reconnect=$reconnect")
             _state.value = _state.value.copy(authorizationPending = null, tailscaleLoginUrl = null)
             if (shouldRunTransportReadyCallback(reconnect, preservePendingIdentity)) {
@@ -1399,6 +1396,11 @@ class ConnectionManager @Inject constructor(
                 cleanupResources()
                 return
             }
+            // Built after the transport-ready callback because an explicit token or interactive
+            // sign-in may have just stored the browser session this route has to carry.
+            activeFileApi = runCatching { clientFactory.fileApiFor(config, baseUrl) }
+                .onFailure { Log.w("ConnectionManager", "Failed to build the Host file route client", it) }
+                .getOrNull()
             val publishStartedAt = timing?.start("publish")
             val nextApi = clientFactory.clientFor(config, baseUrl = baseUrl)
             // The ready frame has no version. Session summaries gained `agentAvailable` in the

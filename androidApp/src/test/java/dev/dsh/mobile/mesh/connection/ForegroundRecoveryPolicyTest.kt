@@ -14,6 +14,14 @@ class ForegroundRecoveryPolicyTest {
         assertFalse(shouldRetryConnectionOperation(false, false, false, dns))
         assertTrue(shouldRetryConnectionOperation(true, true, true, java.io.IOException("relay down")))
         assertFalse(shouldRetryConnectionOperation(false, false, true, IllegalArgumentException("bad settings")))
+        assertFalse(
+            shouldRetryConnectionOperation(
+                reconnect = false,
+                hasConnected = true,
+                lifecycleMayRun = true,
+                failure = ConnectionSignInAbortedException("pairing denied"),
+            ),
+        )
     }
 
     @Test

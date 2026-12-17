@@ -101,7 +101,7 @@ Harness 0.2.3 moved the model catalog and native-desktop routes out of the `sess
 
 Harness 0.3.0 lists a `rewind` Session origin like an ordinary Session, publishes `agentPresetSelectable` so the preset picker follows the Host's own rule, and lets a person hand a terminal back to its Agent.
 
-Settings includes Remote connection when the Host composes the `remoteConnection` plugin: the app mirrors the access address with its token-bearing login link, QR login, pairing approvals, and device management; a Host without the plugin reports the feature as unavailable. On connection and before opening the in-app Web page, the app reads `remoteConnection/loginUrl` to refresh the saved process launch token, so Web opens always use the current token; older Hosts keep using the saved token.
+Settings includes Remote connection when the Host composes the `remoteConnection` plugin: the app mirrors the access address with its token-bearing login link, QR login, pairing approvals, and device management; a Host without the plugin reports the feature as unavailable. On connection and before opening the in-app Web page, the app reads `remoteConnection/loginUrl` to refresh the saved process launch token, so Web opens always use the current token; older Hosts keep using the saved token. The app's own connection can sign in with the launch token, an owner-approved pairing code, or a scanned login QR code.
 
 ## Project structure
 

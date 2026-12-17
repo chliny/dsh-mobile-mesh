@@ -63,6 +63,7 @@ import dev.dsh.mobile.mesh.connection.MeshTransport
 import dev.dsh.mobile.mesh.connection.SshAuthentication
 import dev.dsh.mobile.mesh.connection.parseHostInput
 import dev.dsh.mobile.mesh.connection.withHttpsScheme
+import dev.dsh.mobile.mesh.core.wire.parseQrLoginLink
 import dev.dsh.mobile.mesh.ui.components.AppToastHost
 import dev.dsh.mobile.mesh.ui.components.rememberAppToast
 import dev.dsh.mobile.mesh.ui.components.ToggleRow
@@ -137,6 +138,7 @@ fun ConnectScreen(
     // This is ephemeral UI feedback, not connection state; never restore a stale disabled button
     // after the activity/process is recreated.
     var connectInFlight by remember { mutableStateOf(false) }
+    var qrScannerOpen by remember { mutableStateOf(false) }
     val editingHost = initialHost
     val formKey = editingHost?.id ?: "new"
     val editingActive = editingHost != null && shouldLockConnectionEditor(
@@ -169,8 +171,20 @@ fun ConnectScreen(
     )
     val fieldsEnabled = !editingActive
     val newConnectionAction = shouldShowConnectAction(editingHost?.id, connectedHostId)
-    LaunchedEffect(state.attempted, state.failure, state.authorizationPending) {
-        if (state.attempted == null || state.failure != null) {
+    LaunchedEffect(
+        state.attempted,
+        state.failure,
+        state.authorizationPending,
+        state.signInError,
+        state.signInOpen,
+        state.pairingSignIn.phase,
+    ) {
+        val pairingActive = state.pairingSignIn.phase == PairingSignInPhase.Requesting ||
+            state.pairingSignIn.phase == PairingSignInPhase.Waiting
+        val pairingFinished = state.pairingSignIn.phase != PairingSignInPhase.Idle && !pairingActive
+        if (state.attempted == null || state.failure != null || state.signInError != null ||
+            (state.signInOpen && !pairingActive) || pairingFinished
+        ) {
             connectInFlight = false
         }
     }
@@ -185,6 +199,31 @@ fun ConnectScreen(
         tailscaleHostname = if (meshTransport == MeshTransport.TAILSCALE) tailscaleHostname else "",
     )
     val connectEnabled = fieldsEnabled && shouldEnableConnectButton(connectInFlight, formValid)
+    fun launchConnect(login: ConnectLoginSpec) {
+        if (connectInFlight) return
+        connectInFlight = true
+        val transport = meshTransport
+        android.util.Log.d(
+            "ConnectScreen",
+            "Connect clicked transport=${transport?.storedValue} host=$host valid=$connectEnabled login=$login",
+        )
+        if (!connectEnabled) {
+            connectInFlight = false
+            android.util.Log.w("ConnectScreen", "Connect rejected by form validation")
+        } else if (transport == null) {
+            viewModel.connectManual(
+                connectionName, host, port, useTls, sshEnabled, sshPort, sshUsername, sshAuthentication,
+                sshPassword, sshPrivateKey, sshPrivateKeyPassphrase, sshDshHost, launchToken, login = login,
+            )
+        } else {
+            viewModel.connectMesh(
+                connectionName, host, port, useTls, transport, zeroTierNetworkId, tailscaleHostname,
+                sshEnabled, sshPort, sshUsername, sshAuthentication,
+                sshPassword, sshPrivateKey, sshPrivateKeyPassphrase,
+                sshDshHost, zeroTierPlanetId, zeroTierPlanetBase64, launchToken, login = login,
+            )
+        }
+    }
     onOpenConnections?.let { openConnections ->
         BackHandler { openConnections() }
     }
@@ -552,6 +591,35 @@ fun ConnectScreen(
                         singleLine = true,
                         colors = connectFieldColors(),
                     )
+                    if (editingHost == null) {
+                        state.signInError?.takeIf { !state.signInOpen }?.let { error ->
+                            Text(
+                                signInErrorText(error),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = statusColors.warningText,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { launchConnect(ConnectLoginSpec.Pairing) },
+                            enabled = connectEnabled,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                stringResource(R.string.connect_login_pair),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { qrScannerOpen = true },
+                            enabled = fieldsEnabled && !connectInFlight,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                stringResource(R.string.connect_login_qr),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                        }
+                    }
                     if (editingHost != null) {
                         Button(onClick = { confirmDelete = true },
             enabled = mutationEnabled,
@@ -597,31 +665,16 @@ fun ConnectScreen(
                 style = MaterialTheme.typography.labelLarge,
             )
         }
-                    if (editingHost == null) Button(onClick = {
-                            if (connectInFlight) return@Button
-                            connectInFlight = true
-                            val transport = meshTransport
-                            android.util.Log.d("ConnectScreen", "Connect clicked transport=${transport?.storedValue} host=$host valid=$connectEnabled")
-                            if (!connectEnabled) {
-                                connectInFlight = false
-                                android.util.Log.w("ConnectScreen", "Connect rejected by form validation")
-                            } else if (transport == null) viewModel.connectManual(
-                                connectionName, host, port, useTls, sshEnabled, sshPort, sshUsername, sshAuthentication,
-                                sshPassword, sshPrivateKey, sshPrivateKeyPassphrase, sshDshHost, launchToken,
-                            ) else viewModel.connectMesh(
-                                connectionName, host, port, useTls, transport, zeroTierNetworkId, tailscaleHostname,
-                                sshEnabled, sshPort, sshUsername, sshAuthentication,
-                                sshPassword, sshPrivateKey, sshPrivateKeyPassphrase,
-                                sshDshHost, zeroTierPlanetId, zeroTierPlanetBase64, launchToken,
-                            )
-                        },
-            enabled = connectEnabled,
-            modifier = Modifier.fillMaxWidth()) {
-            Text(
-                stringResource(R.string.connect_button),
-                style = MaterialTheme.typography.labelLarge,
-            )
-        }
+                    if (editingHost == null) Button(
+                        onClick = { launchConnect(ConnectLoginSpec.Token) },
+                        enabled = connectEnabled,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            stringResource(R.string.connect_button),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
             }
 
             if (connectInFlight) {
@@ -677,6 +730,34 @@ fun ConnectScreen(
             }
         }
     }
+    if (qrScannerOpen) {
+        QrScannerDialog(
+            onDismiss = { qrScannerOpen = false },
+            onScanned = { raw ->
+                qrScannerOpen = false
+                val link = parseQrLoginLink(raw)
+                if (link == null) {
+                    viewModel.connectQrLink(raw)
+                } else if (host.isNotBlank() && connectEnabled) {
+                    launchConnect(ConnectLoginSpec.Qr(link))
+                } else if (viewModel.connectQrLink(raw)) {
+                    connectInFlight = true
+                }
+            },
+        )
+    }
+    if (state.signInOpen) {
+        ConnectionSignInDialog(
+            signingIn = state.signingIn,
+            error = state.signInError,
+            pairing = state.pairingSignIn,
+            onDismiss = { viewModel.setSignInOpen(false) },
+            onSubmitToken = viewModel::signIn,
+            onStartPairing = viewModel::startPairingSignIn,
+            onCancelPairing = viewModel::cancelPairingSignIn,
+            onQrScanned = viewModel::signInWithQr,
+        )
+    }
 }
 
 /**
@@ -711,7 +792,7 @@ private fun ConnectHeader() {
 
 
 @Composable
-private fun connectFieldColors() = TextFieldDefaults.colors(
+internal fun connectFieldColors() = TextFieldDefaults.colors(
     focusedContainerColor = MaterialTheme.colorScheme.surface,
     unfocusedContainerColor = MaterialTheme.colorScheme.surface,
     focusedIndicatorColor = MaterialTheme.colorScheme.primary,
@@ -1026,57 +1107,6 @@ internal fun ConnectAuthorizationPendingBlock(message: String) {
         ) {
             StateDot(StateDotState.Warning, size = 8.dp)
             Text(message, style = MaterialTheme.typography.bodySmall, color = statusColors.warningText)
-        }
-    }
-}
-
-/**
- * The launch-token prompt.
- *
- * Harness 0.1.2 signs a browser in by exchanging a token it prints once per process, and accepts
- * that token only on its index route — so there is no way for a connection attempt to do this on
- * its own, and no way to skip it. The field takes the whole startup line as readily as the bare
- * token, because that is what people actually copy.
- */
-@Composable
-internal fun LaunchTokenDialog(
-    signingIn: Boolean,
-    error: SignInError?,
-    onDismiss: () -> Unit,
-    onSubmit: (String) -> Unit,
-) {
-    var input by remember { mutableStateOf("") }
-    AppDialog(title = stringResource(R.string.connect_sign_in_title), onDismiss = onDismiss) {
-        Text(
-            stringResource(R.string.connect_sign_in_body),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        TextField(
-            value = input,
-            onValueChange = { input = it },
-            singleLine = true,
-            enabled = !signingIn,
-            label = { Text(stringResource(R.string.connect_sign_in_label)) },
-            colors = connectFieldColors(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        val message = when (error) {
-            SignInError.Refused -> stringResource(R.string.connect_sign_in_refused)
-            SignInError.Unreachable -> stringResource(R.string.connect_sign_in_unreachable)
-            SignInError.NoHost -> stringResource(R.string.connect_sign_in_no_host)
-            null -> null
-        }
-        if (message != null) {
-            Text(message, style = MaterialTheme.typography.labelSmall, color = statusColors.warningText)
-        }
-        Button(onClick = { onSubmit(input) },
-            enabled = !signingIn && input.isNotBlank(),
-            modifier = Modifier.fillMaxWidth()) {
-            Text(
-                stringResource(R.string.connect_sign_in),
-                style = MaterialTheme.typography.labelLarge,
-            )
         }
     }
 }

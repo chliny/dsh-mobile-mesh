@@ -6,6 +6,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import dev.dsh.mobile.mesh.core.wire.HarnessSession
+import dev.dsh.mobile.mesh.core.wire.HarnessRemoteLogin
+import dev.dsh.mobile.mesh.core.wire.PairingCreateOutcome
+import dev.dsh.mobile.mesh.core.wire.PairingCredential
+import dev.dsh.mobile.mesh.core.wire.PairingPollOutcome
+import dev.dsh.mobile.mesh.core.wire.RemoteCookieGrant
 import dev.dsh.mobile.mesh.core.wire.SessionExchange
 import dev.dsh.mobile.mesh.core.wire.WireJson
 import kotlinx.coroutines.flow.first
@@ -86,18 +91,72 @@ class HarnessSessionStore @Inject constructor(
             baseUrl, token, okHttpClient.forTlsEndpoint(host), hostHeader = hostHeader,
         )
         if (outcome is SessionExchange.Granted) {
-            val endpoint = host.authEndpointKey()
-            // The exchange time is the mint time the host signed into the cookie.
-            val refreshAt = sessionRefreshDeadlineMillis(System.currentTimeMillis(), outcome.expiresAtMillis)
-            dataStore.edit { prefs ->
-                migrateHarnessCookies(prefs, readHosts(prefs))
-                prefs[endpointKey] = WireJson.encodeToString(cookieSerializer, readCookies(prefs, endpointKey) + (endpoint to outcome.cookie))
-                val refreshes = readRefreshes(prefs).toMutableMap()
-                if (refreshAt != null) refreshes[endpoint] = refreshAt else refreshes.remove(endpoint)
-                prefs[refreshKey] = WireJson.encodeToString(refreshSerializer, refreshes)
-            }
+            storeCookie(host, outcome.cookie, outcome.expiresAtMillis)
         }
         return outcome
+    }
+
+    /** Create one anonymous pairing request through the effective transport origin. */
+    suspend fun createPairing(
+        host: HostConfig,
+        baseUrl: String,
+        credential: PairingCredential,
+    ): PairingCreateOutcome = HarnessRemoteLogin.createPairing(
+        baseUrl = baseUrl,
+        credential = credential,
+        client = okHttpClient.forTlsEndpoint(host),
+        hostHeader = host.harnessAuthority,
+    )
+
+    /** Poll or cancel a pairing request and retain a newly issued browser cookie on completion. */
+    suspend fun pollPairing(
+        host: HostConfig,
+        baseUrl: String,
+        credential: PairingCredential,
+        cancel: Boolean = false,
+    ): PairingPollOutcome {
+        val outcome = HarnessRemoteLogin.pollPairing(
+            baseUrl = baseUrl,
+            credential = credential,
+            cancel = cancel,
+            client = okHttpClient.forTlsEndpoint(host),
+            hostHeader = host.harnessAuthority,
+        )
+        if (!cancel && outcome is PairingPollOutcome.Completed) {
+            storeCookie(host, outcome.cookie, outcome.expiresAtMillis)
+        }
+        return outcome
+    }
+
+    /** Redeem a scanned QR credential and retain the issued browser cookie. */
+    suspend fun exchangeQr(
+        host: HostConfig,
+        baseUrl: String,
+        token: String,
+    ): RemoteCookieGrant {
+        val outcome = HarnessRemoteLogin.exchangeQr(
+            baseUrl = baseUrl,
+            token = token,
+            client = okHttpClient.forTlsEndpoint(host),
+            hostHeader = host.harnessAuthority,
+        )
+        if (outcome is RemoteCookieGrant.Granted) {
+            storeCookie(host, outcome.cookie, outcome.expiresAtMillis)
+        }
+        return outcome
+    }
+
+    private suspend fun storeCookie(host: HostConfig, cookie: String, expiresAtMillis: Long?) {
+        val endpoint = host.authEndpointKey()
+        // The exchange time is the mint time the host signed into the cookie.
+        val refreshAt = sessionRefreshDeadlineMillis(System.currentTimeMillis(), expiresAtMillis)
+        dataStore.edit { prefs ->
+            migrateHarnessCookies(prefs, readHosts(prefs))
+            prefs[endpointKey] = WireJson.encodeToString(cookieSerializer, readCookies(prefs, endpointKey) + (endpoint to cookie))
+            val refreshes = readRefreshes(prefs).toMutableMap()
+            if (refreshAt != null) refreshes[endpoint] = refreshAt else refreshes.remove(endpoint)
+            prefs[refreshKey] = WireJson.encodeToString(refreshSerializer, refreshes)
+        }
     }
 
     /**

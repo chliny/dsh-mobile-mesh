@@ -75,8 +75,6 @@ fun ConnectionsScreen(
     connectionState: ConnectUiState = ConnectUiState(),
     onCancelConnection: () -> Unit = {},
     onRequestToken: () -> Unit = {},
-    onDismissToken: () -> Unit = {},
-    onSubmitToken: (String) -> Unit = {},
 ) {
     val hostsStore = rememberHostsStore()
     val hosts by hostsStore.hosts.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -263,14 +261,6 @@ fun ConnectionsScreen(
                 onClick = { menuHost = null; deleteHost = host },
             )
         }
-    }
-    if (connectionState.signInOpen) {
-        LaunchTokenDialog(
-            signingIn = connectionState.signingIn,
-            error = connectionState.signInError,
-            onDismiss = { onDismissToken() },
-            onSubmit = onSubmitToken,
-        )
     }
     deleteHost?.let { host ->
         AppDialog(

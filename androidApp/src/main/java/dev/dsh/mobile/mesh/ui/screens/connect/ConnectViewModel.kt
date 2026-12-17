@@ -1,9 +1,19 @@
 package dev.dsh.mobile.mesh.ui.screens.connect
 
+import android.os.SystemClock
 import dev.dsh.mobile.mesh.core.wire.SessionExchange
+import dev.dsh.mobile.mesh.core.wire.PairingCreateOutcome
+import dev.dsh.mobile.mesh.core.wire.PairingCredential
+import dev.dsh.mobile.mesh.core.wire.PairingPollOutcome
+import dev.dsh.mobile.mesh.core.wire.RemoteCookieGrant
+import dev.dsh.mobile.mesh.core.wire.HarnessRemoteLogin
+import dev.dsh.mobile.mesh.core.wire.QrLoginLink
+import dev.dsh.mobile.mesh.core.wire.parseQrLoginLink
 import dev.dsh.mobile.mesh.connection.HarnessSessionStore
 import dev.dsh.mobile.mesh.connection.shouldPairLaunchToken
 import dev.dsh.mobile.mesh.connection.resolveSignInHost
+import dev.dsh.mobile.mesh.connection.ConnectionSignInAbortedException
+import dev.dsh.mobile.mesh.connection.matchesQrLoginLink
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -26,6 +36,7 @@ import dev.dsh.mobile.mesh.connection.ProbeOutcome
 import dev.dsh.mobile.mesh.connection.ProbeTimeouts
 import dev.dsh.mobile.mesh.connection.parseHostInput
 import dev.dsh.mobile.mesh.connection.resolveUseTls
+import dev.dsh.mobile.mesh.connection.urlAuthority
 import dev.dsh.mobile.mesh.core.wire.dto.HostDescription
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CompletableDeferred
@@ -34,6 +45,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,7 +86,64 @@ enum class SignInError {
 
     /** The exchange never reached a harness. */
     Unreachable,
+
+    /** The scanned QR text is not a Harness login URL with a valid credential. */
+    QrInvalid,
+
+    /** The scanned QR credential was already used, replaced, or expired. */
+    QrExpired,
+
+    /** The Host refused the QR login address (for example its trust fence). */
+    QrForbidden,
+
+    /** The Host's Remote login service is temporarily unavailable. */
+    QrUnavailable,
+
+    /** Any other refusal of the QR exchange. */
+    QrFailed,
+
+    /** The scanned QR belongs to a different scheme or authority than this connection. */
+    QrHostMismatch,
+
+    /** The Host refused or could not create the pairing request. */
+    PairingRefused,
+
+    /** Pairing request creation is rate-limited or the Host is busy. */
+    PairingBusy,
+
+    /** The Host's pairing service is temporarily unavailable. */
+    PairingUnavailable,
 }
+
+enum class PairingSignInPhase { Idle, Requesting, Waiting, Denied, Expired, Cancelled, Failed }
+
+data class PairingSignInUiState(
+    val phase: PairingSignInPhase = PairingSignInPhase.Idle,
+    val code: String? = null,
+    val remainingSeconds: Int = 0,
+    val error: SignInError? = null,
+)
+
+/** How the next connection attempt should obtain its browser session. */
+sealed interface ConnectLoginSpec {
+    data object Token : ConnectLoginSpec
+    data object Pairing : ConnectLoginSpec
+    data class Qr(val link: QrLoginLink) : ConnectLoginSpec
+}
+
+private sealed interface PendingInteractiveLogin {
+    data object Pairing : PendingInteractiveLogin
+    data class Qr(val link: QrLoginLink) : PendingInteractiveLogin
+}
+
+private data class ActivePairingLogin(
+    val host: HostConfig,
+    val baseUrl: String,
+    val credential: PairingCredential,
+    val code: String,
+    val pollIntervalMs: Long,
+    val expiresAtElapsedMs: Long,
+)
 
 data class ConnectUiState(
     val remembered: List<HostConfig> = emptyList(),
@@ -110,6 +179,8 @@ data class ConnectUiState(
     val signingIn: Boolean = false,
     /** Why the last exchange did not produce a session, or null. */
     val signInError: SignInError? = null,
+    /** Live owner-approval state for the pairing login method. */
+    val pairingSignIn: PairingSignInUiState = PairingSignInUiState(),
     val autoConnectLast: Boolean = true,
     val autoConnectLan: Boolean = false,
     val showAdvanced: Boolean = false,
@@ -169,6 +240,7 @@ class ConnectViewModel @Inject constructor(
      * handing over, so a locally-decided result is not overwritten by a manager still reporting the
      * previous attempt — and so a stale manager stage cannot pin the screen on "Reaching…".
      */
+    @Volatile
     private var localStage: ConnectStage? = null
 
     /** The sweep in flight, so a second tap cannot start a rival one and Cancel has something to stop. */
@@ -180,6 +252,8 @@ class ConnectViewModel @Inject constructor(
     /** One-time token supplied with a manual connection; it is never persisted. */
     private var pendingLaunchToken: String? = null
     private var tokenPairingJob: Job? = null
+    private var pendingInteractiveLogin: PendingInteractiveLogin? = null
+    private var activePairing: ActivePairingLogin? = null
     /** Latest remembered-host selection; older connect coroutines must not pair or publish over it. */
     private val connectFence = ConnectRequestFence()
 
@@ -219,13 +293,171 @@ class ConnectViewModel @Inject constructor(
         }
     }
 
+    /** Start owner-approved pairing for the host this sign-in prompt belongs to. */
+    fun startPairingSignIn() {
+        val host = resolveCurrentSignInHost() ?: run {
+            _state.update { it.copy(signInOpen = true, signInError = SignInError.NoHost) }
+            return
+        }
+        connectTo(
+            host = host,
+            attemptAuthority = connectionAttemptAuthority(host.host, host.port, host.sshEnabled, host.sshPort),
+            login = ConnectLoginSpec.Pairing,
+        )
+    }
+
+    /** Sign in with a QR URL scanned from another signed-in device for the prompt's host. */
+    fun signInWithQr(raw: String) {
+        val host = resolveCurrentSignInHost() ?: run {
+            _state.update { it.copy(signInOpen = true, signInError = SignInError.NoHost) }
+            return
+        }
+        val link = parseQrLoginLink(raw) ?: run {
+            _state.update { it.copy(signInOpen = true, signInError = SignInError.QrInvalid) }
+            return
+        }
+        if (!host.matchesQrLoginLink(link)) {
+            _state.update { it.copy(signInOpen = true, signInError = SignInError.QrHostMismatch) }
+            return
+        }
+        connectTo(
+            host = host,
+            attemptAuthority = connectionAttemptAuthority(host.host, host.port, host.sshEnabled, host.sshPort),
+            login = ConnectLoginSpec.Qr(link),
+        )
+    }
+
+    /**
+     * Create and connect a new direct connection from a scanned QR login URL.
+     * @returns false when the QR text is not a valid Harness login URL and no attempt started.
+     */
+    fun connectQrLink(raw: String): Boolean {
+        val link = parseQrLoginLink(raw) ?: run {
+            _state.update { it.copy(signInOpen = false, signInError = SignInError.QrInvalid) }
+            return false
+        }
+        viewModelScope.launch {
+            val config = runCatching {
+                hostsStore.addKnownPort(link.port)
+                hostsStore.rememberHost(
+                    name = hostLabel(link.host),
+                    host = link.host,
+                    port = link.port,
+                    isLoopback = link.host == LOOPBACK || link.host == "localhost",
+                    useTls = link.useTls,
+                    sshEnabled = false,
+                )
+            }.getOrElse {
+                _state.update { current -> current.copy(signInOpen = false, signInError = SignInError.QrFailed) }
+                return@launch
+            }
+            connectTo(
+                host = config,
+                attemptAuthority = connectionAttemptAuthority(link.host, link.port, false, null),
+                login = ConnectLoginSpec.Qr(link),
+            )
+        }
+        return true
+    }
+
+    private fun resolveCurrentSignInHost(): HostConfig? = _state.value.let { current ->
+        resolveSignInHost(
+            signInHostId = current.signInHostId,
+            remembered = current.remembered,
+            activeHost = connectionManager.state.value.host,
+            attempted = current.attempted,
+        )
+    }
+
+    /** The QR credential is bound to the advertised Host authority; never send it to another one. */
+    private fun qrLoginMatchesTarget(login: ConnectLoginSpec, authority: String, useTls: Boolean): Boolean {
+        val link = (login as? ConnectLoginSpec.Qr)?.link ?: return true
+        return link.useTls == useTls &&
+            urlAuthority(link.host, link.port).equals(authority.trim(), ignoreCase = true)
+    }
+
+    private fun failQrTargetMismatch(attempted: String? = null) {
+        localStage = ConnectStage.Idle
+        _state.update {
+            it.copy(
+                stage = ConnectStage.Idle,
+                failure = null,
+                retrying = false,
+                signingIn = false,
+                signInOpen = false,
+                signInError = SignInError.QrHostMismatch,
+                attempted = attempted ?: it.attempted,
+            )
+        }
+    }
+
+    /** Cancel a pending pairing request and stop its connection attempt. */
+    fun cancelPairingSignIn() {
+        cancelPairing(keepDialogOpen = true)
+    }
+
+    private fun cancelPairing(keepDialogOpen: Boolean) {
+        val session = activePairing
+        val pairingActive = _state.value.pairingSignIn.phase == PairingSignInPhase.Requesting ||
+            _state.value.pairingSignIn.phase == PairingSignInPhase.Waiting
+        connectFence.next()
+        activePairing = null
+        pendingInteractiveLogin = null
+        localStage = ConnectStage.Idle
+        val hostId = session?.host?.id ?: _state.value.signInHostId
+        _state.update {
+            it.copy(
+                stage = ConnectStage.Idle,
+                failure = null,
+                retrying = false,
+                signingIn = false,
+                signInOpen = keepDialogOpen,
+                signInHostId = if (keepDialogOpen) hostId else null,
+                signInError = null,
+                pairingSignIn = PairingSignInUiState(),
+            )
+        }
+        if (session != null) {
+            connectionManager.disconnect()
+            viewModelScope.launch {
+                runCatching {
+                    harnessSessions.pollPairing(
+                        host = session.host,
+                        baseUrl = session.baseUrl,
+                        credential = session.credential,
+                        cancel = true,
+                    )
+                }
+            }
+        } else if (pairingActive) {
+            connectionManager.disconnect()
+        }
+    }
+
     /** Open or close the launch-token prompt. */
     fun setSignInOpen(open: Boolean) {
+        if (!open) {
+            val pairingActive = _state.value.pairingSignIn.phase == PairingSignInPhase.Requesting ||
+                _state.value.pairingSignIn.phase == PairingSignInPhase.Waiting
+            if (pairingActive) {
+                cancelPairing(keepDialogOpen = false)
+                return
+            }
+            _state.update {
+                it.copy(
+                    signInOpen = false,
+                    signInHostId = null,
+                    signInError = null,
+                    pairingSignIn = PairingSignInUiState(),
+                )
+            }
+            return
+        }
         _state.update { current ->
             current.copy(
-                signInOpen = open,
-                signInHostId = if (open) current.signInHostId ?: current.remembered
-                    .firstOrNull { it.authority == current.attempted }?.id else null,
+                signInOpen = true,
+                signInHostId = current.signInHostId ?: current.remembered
+                    .firstOrNull { it.authority == current.attempted }?.id,
                 signInError = null,
             )
         }
@@ -241,6 +473,7 @@ class ConnectViewModel @Inject constructor(
                 signInOpen = true,
                 signInHostId = host.id,
                 signInError = null,
+                pairingSignIn = PairingSignInUiState(),
                 failure = null,
                 attempted = connectionAttemptAuthority(host.host, host.port, host.sshEnabled, host.sshPort),
                 retrying = false,
@@ -518,6 +751,7 @@ class ConnectViewModel @Inject constructor(
         sshPrivateKeyPassphrase: String,
         sshDshHost: String,
         launchToken: String,
+        login: ConnectLoginSpec = ConnectLoginSpec.Token,
     ) {
         // The field takes what people actually have — a pasted URL as readily as a bare address.
         // A port named inside it was typed as part of this address, so it outranks the port field,
@@ -541,6 +775,15 @@ class ConnectViewModel @Inject constructor(
             return
         }
         val authority = connectionAttemptAuthority(input.host, portInt, sshEnabled, sshPortInt)
+        val qrAuthority = if (sshEnabled) {
+            urlAuthority(sshDshHost.trim(), portInt)
+        } else {
+            urlAuthority(input.host, portInt)
+        }
+        if (!qrLoginMatchesTarget(login, qrAuthority, useTls)) {
+            failQrTargetMismatch(authority)
+            return
+        }
         val isLoopback = input.host == LOOPBACK || input.host == "localhost"
 
         localStage = ConnectStage.Validating
@@ -572,6 +815,7 @@ class ConnectViewModel @Inject constructor(
                     config,
                     launchToken,
                     attemptAuthority = connectionAttemptAuthority(input.host, portInt, true, sshPortInt),
+                    login = login,
                 )
                 return@launch
             }
@@ -584,8 +828,9 @@ class ConnectViewModel @Inject constructor(
                 preflight = true,
                 useTls = useTls,
             )
+            val explicitLogin = login != ConnectLoginSpec.Token
             if (outcome !is ProbeOutcome.Reachable &&
-                !(outcome is ProbeOutcome.Unauthenticated && launchToken.isNotBlank())) {
+                !(outcome is ProbeOutcome.Unauthenticated && (launchToken.isNotBlank() || explicitLogin))) {
                 fail(ConnectFailure.from(outcome), authority)
                 return@launch
             }
@@ -599,8 +844,13 @@ class ConnectViewModel @Inject constructor(
                 description = (outcome as? ProbeOutcome.Reachable)?.description,
                 sshEnabled = false,
             )
-            if (outcome is ProbeOutcome.Unauthenticated) pairLaunchToken(config, launchToken)
-            else connectTo(config, launchToken)
+            if (outcome is ProbeOutcome.Unauthenticated && !explicitLogin) pairLaunchToken(config, launchToken)
+            else connectTo(
+                config,
+                launchToken,
+                attemptAuthority = authority,
+                login = login,
+            )
         }
     }
 
@@ -624,6 +874,7 @@ class ConnectViewModel @Inject constructor(
         zeroTierPlanetId: String?,
         zeroTierPlanetBase64: String = "",
         launchToken: String,
+        login: ConnectLoginSpec = ConnectLoginSpec.Token,
     ) {
         val input = parseHostInput(host)
         val portInt = input?.port ?: port.trim().toIntOrNull()
@@ -637,10 +888,19 @@ class ConnectViewModel @Inject constructor(
             return
         }
         val authority = connectionAttemptAuthority(input.host, portInt, sshEnabled, sshPortInt)
+        val useTls = resolveUseTls(input.useTls, httpsEnabled)
+        val qrAuthority = if (sshEnabled) {
+            urlAuthority(sshDshHost.trim().ifEmpty { "127.0.0.1" }, portInt)
+        } else {
+            urlAuthority(input.host, portInt)
+        }
+        if (!qrLoginMatchesTarget(login, qrAuthority, useTls)) {
+            failQrTargetMismatch(authority)
+            return
+        }
         Log.d("ConnectViewModel", "Starting mesh connection to $authority transport=${transport.storedValue} ssh=$sshEnabled")
         localStage = ConnectStage.Reaching
         _state.update { it.copy(stage = ConnectStage.Reaching, failure = null, attempted = authority) }
-        val useTls = resolveUseTls(input.useTls, httpsEnabled)
         viewModelScope.launch {
             val config = hostsStore.rememberHost(
                 name = name,
@@ -674,6 +934,7 @@ class ConnectViewModel @Inject constructor(
                 config,
                 launchToken,
                 attemptAuthority = connectionAttemptAuthority(input.host, portInt, sshEnabled, sshPortInt),
+                login = login,
             )
         }
     }
@@ -838,11 +1099,24 @@ class ConnectViewModel @Inject constructor(
         host: HostConfig,
         launchToken: String? = null,
         attemptAuthority: String? = null,
+        login: ConnectLoginSpec = ConnectLoginSpec.Token,
     ) {
-        ConnectionTrace.record("ui-action", "action=connectTo explicit=${launchToken != null}")
+        ConnectionTrace.record(
+            "ui-action",
+            "action=connectTo explicit=${launchToken != null} login=${login::class.simpleName}",
+        )
         val requestId = connectFence.next()
-        val token = launchToken?.trim()?.takeIf { it.isNotEmpty() }
-            ?: host.launchToken.trim().takeIf { it.isNotEmpty() }
+        val interactive: PendingInteractiveLogin? = when (login) {
+            is ConnectLoginSpec.Qr -> PendingInteractiveLogin.Qr(login.link)
+            ConnectLoginSpec.Pairing -> PendingInteractiveLogin.Pairing
+            ConnectLoginSpec.Token -> null
+        }
+        val token = if (interactive == null) {
+            launchToken?.trim()?.takeIf { it.isNotEmpty() }
+                ?: host.launchToken.trim().takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
         val displayAttempt = attemptAuthority ?: connectionAttemptAuthority(
             host.host,
             host.port,
@@ -851,6 +1125,25 @@ class ConnectViewModel @Inject constructor(
         )
         // Token ownership follows the latest host selection. Retaining the previous host's token
         // during a rapid switch can pair it against the replacement host and corrupt its session.
+        activePairing?.let { previous ->
+            activePairing = null
+            viewModelScope.launch {
+                runCatching {
+                    harnessSessions.pollPairing(
+                        host = previous.host,
+                        baseUrl = previous.baseUrl,
+                        credential = previous.credential,
+                        cancel = true,
+                    )
+                }
+            }
+        }
+        if (login is ConnectLoginSpec.Qr && !host.matchesQrLoginLink(login.link)) {
+            pendingInteractiveLogin = null
+            failQrTargetMismatch(displayAttempt)
+            return
+        }
+        pendingInteractiveLogin = interactive
         pendingLaunchToken = token
         tokenPairingJob?.cancel()
         tokenPairingJob = null
@@ -863,6 +1156,9 @@ class ConnectViewModel @Inject constructor(
                 tailscaleLoginUrl = null,
                 signInOpen = false,
                 signInHostId = null,
+                signInError = null,
+                signingIn = false,
+                pairingSignIn = PairingSignInUiState(),
                 attempted = displayAttempt,
                 retrying = false,
             )
@@ -870,6 +1166,28 @@ class ConnectViewModel @Inject constructor(
         viewModelScope.launch {
             connectionManager.connect(host, afterTransportReady = { baseUrl ->
                 if (!connectFence.accepts(requestId)) return@connect
+                val interactiveLogin = pendingInteractiveLogin
+                if (interactiveLogin != null) {
+                    val result = when (interactiveLogin) {
+                        PendingInteractiveLogin.Pairing -> performPairingLogin(host, baseUrl, requestId)
+                        is PendingInteractiveLogin.Qr -> performQrLogin(host, baseUrl, interactiveLogin.link.token, requestId)
+                    }
+                    if (!connectFence.accepts(requestId) || result == InteractiveLoginResult.Stale) return@connect
+                    pendingInteractiveLogin = null
+                    if (result == InteractiveLoginResult.Failed) {
+                        throw ConnectionSignInAbortedException("Interactive sign-in did not complete")
+                    }
+                    _state.update {
+                        it.copy(
+                            signingIn = false,
+                            signInOpen = false,
+                            signInHostId = null,
+                            signInError = null,
+                            pairingSignIn = PairingSignInUiState(),
+                        )
+                    }
+                    return@connect
+                }
                 // Keep the token pending until the exchange is granted. The transport startup can
                 // fail before this callback runs (or be cancelled by a lifecycle recovery), and
                 // clearing it early otherwise turns the next 401 into an unrecoverable retry loop.
@@ -917,6 +1235,268 @@ class ConnectViewModel @Inject constructor(
                     }
                 }
             })
+        }
+    }
+
+    private enum class InteractiveLoginResult { Success, Failed, Stale }
+
+    private suspend fun performQrLogin(
+        host: HostConfig,
+        baseUrl: String,
+        token: String,
+        requestId: Long,
+    ): InteractiveLoginResult {
+        if (!connectFence.accepts(requestId)) return InteractiveLoginResult.Stale
+        _state.update {
+            it.copy(
+                signingIn = true,
+                signInOpen = false,
+                signInError = null,
+                pairingSignIn = PairingSignInUiState(),
+            )
+        }
+        val outcome = try {
+            harnessSessions.exchangeQr(host, baseUrl, token)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            RemoteCookieGrant.Unreachable(dev.dsh.mobile.mesh.core.wire.TransportFailure.OTHER, null)
+        }
+        if (!connectFence.accepts(requestId)) return InteractiveLoginResult.Stale
+        return when (outcome) {
+            is RemoteCookieGrant.Granted -> InteractiveLoginResult.Success
+            is RemoteCookieGrant.Unreachable -> {
+                failInteractiveLogin(host, pairing = PairingSignInUiState(), error = SignInError.Unreachable)
+                InteractiveLoginResult.Failed
+            }
+            is RemoteCookieGrant.Refused -> {
+                val error = when (outcome.status) {
+                    400 -> SignInError.QrInvalid
+                    403 -> SignInError.QrForbidden
+                    410 -> SignInError.QrExpired
+                    503 -> SignInError.QrUnavailable
+                    else -> SignInError.QrFailed
+                }
+                failInteractiveLogin(host, pairing = PairingSignInUiState(), error = error)
+                InteractiveLoginResult.Failed
+            }
+        }
+    }
+
+    private suspend fun performPairingLogin(
+        host: HostConfig,
+        baseUrl: String,
+        requestId: Long,
+    ): InteractiveLoginResult {
+        if (!connectFence.accepts(requestId)) return InteractiveLoginResult.Stale
+        _state.update {
+            it.copy(
+                signingIn = true,
+                signInOpen = true,
+                signInHostId = host.id,
+                signInError = null,
+                pairingSignIn = PairingSignInUiState(phase = PairingSignInPhase.Requesting),
+            )
+        }
+        val credential = HarnessRemoteLogin.newPairingCredential()
+        val created = try {
+            harnessSessions.createPairing(host, baseUrl, credential)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            PairingCreateOutcome.Unreachable(dev.dsh.mobile.mesh.core.wire.TransportFailure.OTHER, null)
+        }
+        if (!connectFence.accepts(requestId)) return InteractiveLoginResult.Stale
+        val ticket = when (created) {
+            is PairingCreateOutcome.Created -> created.ticket
+            is PairingCreateOutcome.Refused -> {
+                val error = when (created.status) {
+                    429 -> SignInError.PairingBusy
+                    503 -> SignInError.PairingUnavailable
+                    else -> SignInError.PairingRefused
+                }
+                failInteractiveLogin(host, PairingSignInUiState(phase = PairingSignInPhase.Failed, error = error), null)
+                return InteractiveLoginResult.Failed
+            }
+            is PairingCreateOutcome.Unreachable -> {
+                failInteractiveLogin(
+                    host,
+                    PairingSignInUiState(phase = PairingSignInPhase.Failed, error = SignInError.Unreachable),
+                    null,
+                )
+                return InteractiveLoginResult.Failed
+            }
+        }
+        val pollMs = ticket.pollIntervalMs.coerceAtLeast(100L)
+        val expiresAt = SystemClock.elapsedRealtime() + ticket.expiresInMs
+        val session = ActivePairingLogin(
+            host = host,
+            baseUrl = baseUrl,
+            credential = credential,
+            code = ticket.code,
+            pollIntervalMs = pollMs,
+            expiresAtElapsedMs = expiresAt,
+        )
+        activePairing = session
+        _state.update {
+            it.copy(
+                pairingSignIn = PairingSignInUiState(
+                    phase = PairingSignInPhase.Waiting,
+                    code = ticket.code,
+                    remainingSeconds = ((ticket.expiresInMs + 999L) / 1000L).toInt(),
+                ),
+            )
+        }
+        var failures = 0
+        var nextPollAt = SystemClock.elapsedRealtime() + pollMs
+        while (true) {
+            if (!connectFence.accepts(requestId)) {
+                if (activePairing === session) activePairing = null
+                return InteractiveLoginResult.Stale
+            }
+            val now = SystemClock.elapsedRealtime()
+            val remainingMs = expiresAt - now
+            val seconds = if (remainingMs <= 0L) 0 else ((remainingMs + 999L) / 1000L).toInt()
+            _state.update { current ->
+                if (activePairing === session && current.pairingSignIn.phase == PairingSignInPhase.Waiting &&
+                    current.pairingSignIn.remainingSeconds != seconds
+                ) {
+                    current.copy(pairingSignIn = current.pairingSignIn.copy(remainingSeconds = seconds))
+                } else {
+                    current
+                }
+            }
+            if (remainingMs <= 0L) {
+                if (activePairing === session) activePairing = null
+                cancelPairingInBackground(session)
+                failInteractiveLogin(host, PairingSignInUiState(phase = PairingSignInPhase.Expired), null)
+                return InteractiveLoginResult.Failed
+            }
+            if (now >= nextPollAt) {
+                val outcome = try {
+                    harnessSessions.pollPairing(host, baseUrl, credential)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    PairingPollOutcome.Unreachable(dev.dsh.mobile.mesh.core.wire.TransportFailure.OTHER, null)
+                }
+                if (!connectFence.accepts(requestId)) {
+                    if (activePairing === session) activePairing = null
+                    return InteractiveLoginResult.Stale
+                }
+                when (outcome) {
+                    PairingPollOutcome.Pending -> {
+                        failures = 0
+                        nextPollAt = now + pollMs
+                    }
+                    PairingPollOutcome.SlowDown -> {
+                        failures = 0
+                        nextPollAt = now + pollMs
+                    }
+                    is PairingPollOutcome.Completed -> {
+                        if (activePairing === session) activePairing = null
+                        return InteractiveLoginResult.Success
+                    }
+                    PairingPollOutcome.Denied -> {
+                        activePairing = null
+                        failInteractiveLogin(host, PairingSignInUiState(phase = PairingSignInPhase.Denied), null)
+                        return InteractiveLoginResult.Failed
+                    }
+                    PairingPollOutcome.Cancelled -> {
+                        activePairing = null
+                        failInteractiveLogin(host, PairingSignInUiState(phase = PairingSignInPhase.Cancelled), null)
+                        return InteractiveLoginResult.Failed
+                    }
+                    PairingPollOutcome.Expired -> {
+                        activePairing = null
+                        failInteractiveLogin(host, PairingSignInUiState(phase = PairingSignInPhase.Expired), null)
+                        return InteractiveLoginResult.Failed
+                    }
+                    PairingPollOutcome.Unavailable -> {
+                        if (failures >= MAX_PAIRING_POLL_RETRIES) {
+                            activePairing = null
+                            cancelPairingInBackground(session)
+                            failInteractiveLogin(
+                                host,
+                                PairingSignInUiState(
+                                    phase = PairingSignInPhase.Failed,
+                                    error = SignInError.PairingUnavailable,
+                                ),
+                                null,
+                            )
+                            return InteractiveLoginResult.Failed
+                        }
+                        failures++
+                        nextPollAt = now + minOf(10_000L, pollMs * (1L shl failures.coerceAtMost(4)))
+                    }
+                    is PairingPollOutcome.Refused -> {
+                        if (outcome.status == 429) {
+                            nextPollAt = now + pollMs
+                        } else {
+                            activePairing = null
+                            cancelPairingInBackground(session)
+                            val error = if (outcome.status == 400 || outcome.status == 403) {
+                                SignInError.PairingRefused
+                            } else {
+                                SignInError.PairingUnavailable
+                            }
+                            failInteractiveLogin(
+                                host,
+                                PairingSignInUiState(phase = PairingSignInPhase.Failed, error = error),
+                                null,
+                            )
+                            return InteractiveLoginResult.Failed
+                        }
+                    }
+                    is PairingPollOutcome.Unreachable -> {
+                        if (failures >= MAX_PAIRING_POLL_RETRIES) {
+                            activePairing = null
+                            cancelPairingInBackground(session)
+                            failInteractiveLogin(
+                                host,
+                                PairingSignInUiState(
+                                    phase = PairingSignInPhase.Failed,
+                                    error = SignInError.Unreachable,
+                                ),
+                                null,
+                            )
+                            return InteractiveLoginResult.Failed
+                        }
+                        failures++
+                        nextPollAt = now + minOf(10_000L, pollMs * (1L shl failures.coerceAtMost(4)))
+                    }
+                }
+            }
+            delay(minOf(250L, remainingMs.coerceAtLeast(1L)))
+        }
+    }
+
+    private fun failInteractiveLogin(host: HostConfig, pairing: PairingSignInUiState, error: SignInError?) {
+        localStage = ConnectStage.Idle
+        _state.update {
+            it.copy(
+                stage = ConnectStage.Idle,
+                failure = null,
+                retrying = false,
+                signingIn = false,
+                signInOpen = true,
+                signInHostId = host.id,
+                signInError = error,
+                pairingSignIn = pairing,
+            )
+        }
+    }
+
+    private fun cancelPairingInBackground(session: ActivePairingLogin) {
+        viewModelScope.launch {
+            runCatching {
+                harnessSessions.pollPairing(
+                    host = session.host,
+                    baseUrl = session.baseUrl,
+                    credential = session.credential,
+                    cancel = true,
+                )
+            }
         }
     }
 
@@ -1009,5 +1589,6 @@ class ConnectViewModel @Inject constructor(
 
     private companion object {
         const val LOOPBACK = "127.0.0.1"
+        const val MAX_PAIRING_POLL_RETRIES = 3
     }
 }

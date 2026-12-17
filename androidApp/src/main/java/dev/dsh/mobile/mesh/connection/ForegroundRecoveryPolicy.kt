@@ -218,9 +218,11 @@ private val TRANSIENT_CONNECTION_FAILURES = setOf(
 
 /** True when [failure] is a transient carrier problem rather than a terminal configuration error. */
 internal fun isTransientConnectionFailure(failure: Throwable): Boolean =
-    failure is MeshNotReady ||
-        failure is ConnectionOperationTimeoutException ||
-        TransportFailures.classify(failure) in TRANSIENT_CONNECTION_FAILURES
+    failure !is ConnectionSignInAbortedException && (
+        failure is MeshNotReady ||
+            failure is ConnectionOperationTimeoutException ||
+            TransportFailures.classify(failure) in TRANSIENT_CONNECTION_FAILURES
+        )
 
 /**
  * Retry a failed operation. Transient carrier failures are retried even before the first successful
@@ -233,7 +235,8 @@ internal fun shouldRetryConnectionOperation(
     hasConnected: Boolean,
     lifecycleMayRun: Boolean,
     failure: Throwable,
-): Boolean = lifecycleMayRun && (reconnect || hasConnected || isTransientConnectionFailure(failure))
+): Boolean = lifecycleMayRun && failure !is ConnectionSignInAbortedException &&
+    (reconnect || hasConnected || isTransientConnectionFailure(failure))
 
 internal fun shouldRetryRecoveryAfterForegroundResume(
     recoveryFailed: Boolean,

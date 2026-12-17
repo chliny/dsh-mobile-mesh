@@ -300,8 +300,6 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
                 connectionState = connectUiState,
                 onCancelConnection = connectViewModel::cancelConnect,
                 onRequestToken = { connectViewModel.setSignInOpen(true) },
-                onDismissToken = { connectViewModel.setSignInOpen(false) },
-                onSubmitToken = connectViewModel::signIn,
             )
             AppRootPage.SETTINGS -> SettingsScreen(
                 onClose = {
@@ -361,11 +359,15 @@ fun AppRoot(viewModel: AppViewModel = hiltViewModel()) {
         // for a host selected from its long-press menu. The same ViewModel then saves the token and
         // reconnects that exact host.
         if (shouldShowConnectionTokenPrompt(showConnections, showStartupConnections, connectUiState.signInOpen)) {
-            dev.dsh.mobile.mesh.ui.screens.connect.LaunchTokenDialog(
+            dev.dsh.mobile.mesh.ui.screens.connect.ConnectionSignInDialog(
                 signingIn = connectUiState.signingIn,
                 error = connectUiState.signInError,
+                pairing = connectUiState.pairingSignIn,
                 onDismiss = { connectViewModel.setSignInOpen(false) },
-                onSubmit = connectViewModel::signIn,
+                onSubmitToken = connectViewModel::signIn,
+                onStartPairing = connectViewModel::startPairingSignIn,
+                onCancelPairing = connectViewModel::cancelPairingSignIn,
+                onQrScanned = connectViewModel::signInWithQr,
             )
         }
 

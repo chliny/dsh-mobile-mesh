@@ -40,7 +40,7 @@ Harness 0.2.3 a déplacé les routes du catalogue de modèles et du bureau natif
 
 Harness 0.3.0 liste les sessions d’origine `rewind` comme des sessions ordinaires, publie `agentPresetSelectable` pour que le choix du préréglage suive la règle du Host, et permet de rendre un terminal à son agent.
 
-Les paramètres incluent Connexion à distance lorsque l’hôte compose le greffon `remoteConnection` : l’application reprend l’adresse d’accès avec son lien de connexion contenant le jeton, la connexion par code QR, les approbations d’association et la gestion des appareils ; un hôte sans le greffon affiche la fonction comme indisponible. À la connexion et avant d’ouvrir la page Web intégrée, l’application lit `remoteConnection/loginUrl` pour actualiser le jeton de lancement enregistré, afin que la page Web s’ouvre toujours avec le jeton actuel ; les hôtes plus anciens continuent d’utiliser le jeton enregistré.
+Les paramètres incluent Connexion à distance lorsque l’hôte compose le greffon `remoteConnection` : l’application reprend l’adresse d’accès avec son lien de connexion contenant le jeton, la connexion par code QR, les approbations d’association et la gestion des appareils ; un hôte sans le greffon affiche la fonction comme indisponible. À la connexion et avant d’ouvrir la page Web intégrée, l’application lit `remoteConnection/loginUrl` pour actualiser le jeton de lancement enregistré, afin que la page Web s’ouvre toujours avec le jeton actuel ; les hôtes plus anciens continuent d’utiliser le jeton enregistré. La connexion de l’application elle-même peut s’effectuer avec le jeton de lancement, un code d’association approuvé par le propriétaire ou un code QR de connexion scanné.
 
 ## Références
 

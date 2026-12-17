@@ -40,7 +40,7 @@ Harness 0.2.3 trasladó las rutas del catálogo de modelos y del escritorio nati
 
 Harness 0.3.0 lista las sesiones de origen `rewind` como sesiones normales, publica `agentPresetSelectable` para que el selector de preajustes siga la regla del Host y permite devolver una terminal a su agente.
 
-Los ajustes incluyen Conexión remota cuando el Host compone el plugin `remoteConnection`: la app replica la dirección de acceso con su enlace de inicio de sesión con token, el inicio de sesión con QR, las aprobaciones de vinculación y la gestión de dispositivos; un Host sin el plugin muestra la función como no disponible. Al conectar y antes de abrir la página Web integrada, la app lee `remoteConnection/loginUrl` para actualizar el token de inicio guardado, de modo que la Web siempre se abre con el token actual; los Hosts antiguos siguen usando el token guardado.
+Los ajustes incluyen Conexión remota cuando el Host compone el plugin `remoteConnection`: la app replica la dirección de acceso con su enlace de inicio de sesión con token, el inicio de sesión con QR, las aprobaciones de vinculación y la gestión de dispositivos; un Host sin el plugin muestra la función como no disponible. Al conectar y antes de abrir la página Web integrada, la app lee `remoteConnection/loginUrl` para actualizar el token de inicio guardado, de modo que la Web siempre se abre con el token actual; los Hosts antiguos siguen usando el token guardado. La propia conexión de la app puede iniciar sesión con el token de inicio, un código de vinculación aprobado por el propietario o un código QR de inicio de sesión escaneado.
 
 ## Referencias
 
