@@ -115,6 +115,7 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
     // The Web's Installed plugins group lists third-party profile bundles only; shipped optional
     // bundles stay in the experimental catalog whether or not they are installed.
     val installedOpen = directory == PluginDirectory.Installed
+    val connectorTab = directory == null && tab == 2
     var searchQuery by remember { mutableStateOf("") }
     var experimentalQuery by remember { mutableStateOf("") }
     var builtInQuery by remember { mutableStateOf("") }
@@ -201,8 +202,9 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
             if (directory == null) TabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.plugins_native_bundles)) })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.plugins_native_plugins)) })
+                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text(stringResource(R.string.connectors_title)) })
             }
-            OutlinedTextField(
+            if (!connectorTab) OutlinedTextField(
                 value = activeQuery,
                 onValueChange = {
                     when (directory) {
@@ -231,7 +233,21 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
                     top = DsSpacing.small, bottom = DsSpacing.xlarge,
                 ),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.comfortable)) {
-                if (builtInOpen) {
+                if (connectorTab) {
+                    item(key = "connectors") {
+                        ConnectorsTabContent(
+                            state = state,
+                            viewModel = viewModel,
+                            locale = locale,
+                            onInstall = { spec ->
+                                // The install dialog lives beside the bundle list; switch there with the
+                                // Host's exact install target filled in, then the existing confirm flow runs.
+                                tab = 0
+                                suggestedInstall = ((suggestedInstall?.first ?: 0) + 1) to spec
+                            },
+                        )
+                    }
+                } else if (builtInOpen) {
                     if (builtInCards.isEmpty() && !state.loading) item {
                         Text(stringResource(if (search.isEmpty()) R.string.plugins_native_empty_builtin else R.string.plugins_native_search_empty),
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -314,6 +330,9 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
                 }
             }
         }
+    }
+    state.connectorAuth?.let { launch ->
+        ConnectorAuthWebScreen(launch = launch, onClose = viewModel::closeConnectorAuth)
     }
 }
 

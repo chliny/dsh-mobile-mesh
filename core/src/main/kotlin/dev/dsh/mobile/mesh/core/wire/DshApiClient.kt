@@ -5,6 +5,11 @@ import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetListValue
 import dev.dsh.mobile.mesh.core.wire.dto.CommandDescriptor
 import dev.dsh.mobile.mesh.core.wire.dto.CommandSubmitAttachment
 import dev.dsh.mobile.mesh.core.wire.dto.EncodedImageAttachment
+import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsImportPick
+import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsImportResult
+import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsImportSource
+import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsServerDraft
+import dev.dsh.mobile.mesh.core.wire.dto.McpProbeResult
 import dev.dsh.mobile.mesh.core.wire.dto.CredentialInfo
 import dev.dsh.mobile.mesh.core.wire.dto.DirectoryListing
 import dev.dsh.mobile.mesh.core.wire.dto.EncodedFileUploadRequest
@@ -1825,6 +1830,78 @@ private val ROUTE_SEGMENT = Regex("[A-Za-z][A-Za-z0-9._/-]*")
         put("enabled", JsonPrimitive(enabled))
         if (acceptRisk) put("acceptRisk", JsonPrimitive(true))
     })
+
+    // ------------------------------------------------------------------ connectors / MCP servers
+
+    /**
+     * `connectors/saveServer` — save one custom MCP server row from the form.
+     *
+     * The service belongs to the experimental `client-ui-connectors` bundle: a Host that leaves it
+     * off answers the stream `connectors/watchServers` with `gateway/invocation-unavailable`. The
+     * request names the list revision it was made on; a stale one is refused as
+     * `connectors/conflict` and a refused write as `connectors/refused`.
+     */
+    suspend fun connectorsSaveServer(
+        draft: ConnectorsServerDraft,
+        revision: String,
+        id: String? = null,
+    ): RpcResult<JsonElement> = call("connectors/saveServer", args {
+        put("draft", encodeToJsonElement(ConnectorsServerDraft.serializer(), draft))
+        put("revision", JsonPrimitive(revision))
+        if (id != null) put("id", JsonPrimitive(id))
+    })
+
+    /** `connectors/removeServer` — remove one profile-patch row, its grant, and unused secrets. */
+    suspend fun connectorsRemoveServer(id: String, revision: String): RpcResult<JsonElement> =
+        call("connectors/removeServer", args {
+            put("id", JsonPrimitive(id))
+            put("revision", JsonPrimitive(revision))
+        })
+
+    /** `connectors/setServerEnabled` — switch one custom server row on or off through the plugin manager. */
+    suspend fun connectorsSetServerEnabled(id: String, enabled: Boolean, revision: String): RpcResult<JsonElement> =
+        call("connectors/setServerEnabled", args {
+            put("id", JsonPrimitive(id))
+            put("enabled", JsonPrimitive(enabled))
+            put("revision", JsonPrimitive(revision))
+        })
+
+    /** `connectors/scanImports` — preview MCP servers held by other coding tools' user-level files. */
+    suspend fun connectorsScanImports(): RpcResult<List<ConnectorsImportSource>> =
+        callEmpty("connectors/scanImports")
+
+    /** `connectors/importServers` — import previewed servers by id and digest. */
+    suspend fun connectorsImportServers(picks: List<ConnectorsImportPick>): RpcResult<List<ConnectorsImportResult>> =
+        call(
+            "connectors/importServers",
+            args { put("picks", encodeToJsonElement(ListSerializer(ConnectorsImportPick.serializer()), picks)) },
+            ListSerializer(ConnectorsImportResult.serializer()),
+        )
+
+    /** `mcpManager/probe` — test one configured MCP server by its server name. */
+    suspend fun mcpManagerProbe(name: String): RpcResult<McpProbeResult> =
+        call("mcpManager/probe", args { put("name", JsonPrimitive(name)) })
+
+    // ------------------------------------------------------------------ connector accounts
+
+    /**
+     * `connectorAccounts/start` — start one page action the Host's account registered.
+     *
+     * Returns the Host-issued operation id, which the watch stream follows; only the client that
+     * started it opens the operation's authorization page.
+     */
+    suspend fun connectorAccountsStart(key: String, operation: String): RpcResult<String> =
+        call("connectorAccounts/start", args {
+            put("key", JsonPrimitive(key))
+            put("operation", JsonPrimitive(operation))
+        }, String.serializer())
+
+    /** `connectorAccounts/cancel` — cancel one in-progress account operation by its Host id. */
+    suspend fun connectorAccountsCancel(key: String, id: String): RpcResult<JsonElement> =
+        call("connectorAccounts/cancel", args {
+            put("key", JsonPrimitive(key))
+            put("id", JsonPrimitive(id))
+        })
 
     /** Permission preset catalog, introduced after the legacy projection bundled its options. */
     suspend fun permissionPresetsCatalog(): RpcResult<JsonElement> = callEmpty("permissionPresets/catalog")

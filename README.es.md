@@ -42,6 +42,8 @@ Harness 0.3.0 lista las sesiones de origen `rewind` como sesiones normales, publ
 
 Harness 0.3.0-rc.2 añadió plazos propiedad del Host a las preguntas bloqueantes (un identificador `timeout` en la solicitud, observado con `userQuestions/watchTimeout` y desactivado con `userQuestions/holdTimeout`), y trasladó la creación de conversaciones laterales de `session/fork` a un complemento `sidechat` aparte.
 
+El gestor de plugins también lista los conectores oficiales y, cuando el Host activa el paquete experimental Connectors, gestiona servidores MCP personalizados, los importa de otras herramientas y muestra las cuentas de los conectores; las páginas de autorización se abren dentro de la app mediante el mismo proxy Web del Host, y las entradas se ocultan cuando el Host no ofrece esos servicios.
+
 Los ajustes incluyen Conexión remota cuando el Host compone el plugin `remoteConnection`: la app replica la dirección de acceso con su enlace de inicio de sesión con token, el inicio de sesión con QR, las aprobaciones de vinculación y la gestión de dispositivos; un Host sin el plugin muestra la función como no disponible. Al conectar y antes de abrir la página Web integrada, la app lee `remoteConnection/loginUrl` para actualizar el token de inicio guardado, de modo que la Web siempre se abre con el token actual; los Hosts antiguos siguen usando el token guardado. La propia conexión de la app puede iniciar sesión con el token de inicio, un código de vinculación aprobado por el propietario o un código QR de inicio de sesión escaneado.
 
 ## Referencias

@@ -43,6 +43,8 @@ Harness 0.3.0 把 `rewind` 来源的会话当作普通会话列出，发布 `age
 
 Harness 0.3.0-rc.2 为阻塞式提问加入了由 Host 持有的超时（请求上的 `timeout` 句柄，通过 `userQuestions/watchTimeout` 观察、`userQuestions/holdTimeout` 取消），并把侧边会话的创建从 `session/fork` 移到了单独的 `sidechat` 插件。
 
+插件管理页还会列出官方连接器，并在 Host 启用实验性的 Connectors 插件时管理自定义 MCP 服务器、从其他工具导入配置并显示连接器账号；授权页通过同样的 Host Web 代理在 app 内打开，Host 未提供这些服务时相关入口会隐藏。
+
 App 设置中的「远程连接」与 Host 的 `remoteConnection` 插件同步：提供带 token 的访问地址与复制链接、二维码登录、配对申请审批和设备管理；未组合该插件的旧 Host 会显示为不可用。App 在连接成功时和打开内置 Web 页面前调用 `remoteConnection/loginUrl` 刷新保存的进程启动 token，使 Web 页始终使用当前 token 打开；旧 Host 没有该路由时继续使用已保存的 token。App 自身的连接登录支持启动 token、经已登录设备批准的配对码，以及扫描登录二维码。
 
 ## 参考

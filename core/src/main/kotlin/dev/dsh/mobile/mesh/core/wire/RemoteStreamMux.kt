@@ -1,5 +1,7 @@
 package dev.dsh.mobile.mesh.core.wire
 
+import dev.dsh.mobile.mesh.core.wire.dto.ConnectorAccountsView
+import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsCustomServersList
 import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionTimeoutEvent
 import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionWaitRemaining
 import dev.dsh.mobile.mesh.core.wire.dto.RemoteStreamClientMessage
@@ -385,6 +387,24 @@ class RemoteStreamMux(
             "agentId" to kotlinx.serialization.json.JsonPrimitive(agentId),
             "id" to kotlinx.serialization.json.JsonPrimitive(id),
         ))).map { decodeFromJsonElement(UserQuestionTimeoutEvent.serializer(), it) }
+
+    /**
+     * `connectors/watchServers` — the profile's custom MCP servers and the revision a change names.
+     *
+     * The service belongs to the experimental `client-ui-connectors` bundle; a Host that leaves it
+     * off fails the stream with `gateway/invocation-unavailable`, which callers read as absence.
+     */
+    fun connectorsWatchServers(): Flow<ConnectorsCustomServersList> =
+        openStream("connectors/watchServers").map { decodeFromJsonElement(ConnectorsCustomServersList.serializer(), it) }
+
+    /**
+     * `connectorAccounts/watch` — every registered connector account as each change publishes it.
+     *
+     * A Host without the account registry fails the stream with `gateway/invocation-unavailable`;
+     * callers hide the account section on that structured evidence only.
+     */
+    fun connectorAccountsWatch(): Flow<ConnectorAccountsView> =
+        openStream("connectorAccounts/watch").map { decodeFromJsonElement(ConnectorAccountsView.serializer(), it) }
 
     /** Tear the socket down and fail every open logical stream. Idempotent. */
     fun close() {

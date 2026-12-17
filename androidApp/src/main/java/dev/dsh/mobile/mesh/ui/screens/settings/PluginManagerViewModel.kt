@@ -7,10 +7,24 @@ import dev.dsh.mobile.mesh.R
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.dsh.mobile.mesh.connection.ConnectionManager
+import dev.dsh.mobile.mesh.connection.ConnectionPhase
 import dev.dsh.mobile.mesh.connection.HostConfig
 import dev.dsh.mobile.mesh.connection.harnessEndpointKey
+import dev.dsh.mobile.mesh.connection.missingRemoteEndpoint
+import dev.dsh.mobile.mesh.core.wire.DshApiClient
 import dev.dsh.mobile.mesh.core.wire.HostGeneration
+import dev.dsh.mobile.mesh.core.wire.RemoteStreamException
+import dev.dsh.mobile.mesh.core.wire.RpcError
 import dev.dsh.mobile.mesh.core.wire.RpcResult
+import dev.dsh.mobile.mesh.core.wire.remoteConnectionLoginUrl
+import dev.dsh.mobile.mesh.core.wire.remoteConnectionStatus
+import dev.dsh.mobile.mesh.core.wire.dto.ConnectorAccountEntry
+import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsCustomServer
+import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsImportPick
+import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsImportResult
+import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsImportSource
+import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsServerDraft
+import dev.dsh.mobile.mesh.core.wire.dto.McpProbeResult
 import dev.dsh.mobile.mesh.core.wire.dto.PluginManagerBundleInfo
 import dev.dsh.mobile.mesh.core.wire.dto.PluginManagerChangeResult
 import dev.dsh.mobile.mesh.core.wire.dto.PluginManagerPluginInfo
@@ -23,6 +37,8 @@ import dev.dsh.mobile.mesh.core.wire.dto.ModelCatalog
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsDescribeValue
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsNamespaceView
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsPathOpView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -62,6 +78,27 @@ internal data class WebCredentialLease(
     val section: SettingsNamespaceView,
 )
 
+/**
+ * The server form's in-progress draft. Secret values live only in this in-memory state; the Host
+ * stores them under the credential references it keeps.
+ */
+data class ConnectorServerForm(
+    /** The row id when editing an existing server, null for a new one. */
+    val editingId: String? = null,
+    val draft: ConnectorsServerDraft = ConnectorsServerDraft(),
+    val busy: Boolean = false,
+    val error: String? = null,
+)
+
+/** The authorization page the app's WebView should open for one connector operation. */
+data class ConnectorAuthLaunch(
+    val authorizationUrl: String,
+    /** The Host web origin and the app's reachable base, for the origin-rewriting WebView. */
+    val route: ConnectorAuthRoute?,
+    /** Host Web URL on the reachable base, loaded once to establish the browser session. */
+    val webLoginUrl: String?,
+)
+
 /** Every read and write uses the live DSH API, which already carries SSH/Mesh relay and identity. */
 data class PluginManagerUiState(
     val bundles: List<PluginManagerBundleInfo> = emptyList(),
@@ -83,6 +120,27 @@ data class PluginManagerUiState(
     val versionList: PluginManagerVersionList? = null,
     val versionListBundleName: String? = null,
     val versionExemptions: PluginManagerVersionExemptions? = null,
+    /**
+     * Custom MCP server capability: null unknown, false hidden, true shown. Only the structured
+     * missing-route response hides it; other failures keep the last state.
+     */
+    val connectorsAvailable: Boolean? = null,
+    val connectorsRevision: String? = null,
+    val customServers: List<ConnectorsCustomServer> = emptyList(),
+    val connectorsError: String? = null,
+    val serverForm: ConnectorServerForm? = null,
+    val probeServer: String? = null,
+    val probeBusy: Boolean = false,
+    val probeResult: McpProbeResult? = null,
+    val importSources: List<ConnectorsImportSource>? = null,
+    val importBusy: Boolean = false,
+    val importResults: List<ConnectorsImportResult>? = null,
+    /** Connector account capability: null unknown, false hidden, true shown. */
+    val accountsAvailable: Boolean? = null,
+    val connectorAccounts: List<ConnectorAccountEntry> = emptyList(),
+    val accountsError: String? = null,
+    /** The authorization page currently shown in the app's WebView, if any. */
+    val connectorAuth: ConnectorAuthLaunch? = null,
     internal val target: Pair<String, String>? = null,
 )
 
@@ -98,6 +156,13 @@ class PluginManagerViewModel @Inject constructor(
     private val operations = Mutex()
     private var hostLoaded = false
     private var settingsGeneration: HostGeneration? = null
+
+    private var connectorsStream: Job? = null
+    private var accountsStream: Job? = null
+    private var connectorsGeneration: HostGeneration? = null
+    /** The account operation this client started; only it opens the page the operation waits on. */
+    private var followedAccount: Pair<String, String>? = null
+    private var openedAuthorization: String? = null
 
     private fun webCredentialNamespace(settings: SettingsDescribeValue?): String {
         val selection = settings?.namespaces?.firstOrNull { it.ns == WEB_SETTINGS }?.value as? JsonObject
@@ -120,6 +185,7 @@ class PluginManagerViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             operations.withLock {
+                stopConnectorStreams()
                 hostLoaded = false
                 _state.value = PluginManagerUiState(loading = true, target = currentTarget())
                 loadFromHost()
@@ -587,7 +653,12 @@ class PluginManagerViewModel @Inject constructor(
                 modelCatalog = null, modelCatalogUnavailable = false, webCredentialRef = null, webCredential = null,
                 versionExemptions = null, inspection = null, inspectionSpec = null,
                 pendingBuilds = emptyList(), pendingInstallSpec = null,
-                versionList = null, versionListBundleName = null, error = error) }
+                versionList = null, versionListBundleName = null,
+                connectorsAvailable = null, connectorsRevision = null, customServers = emptyList(),
+                connectorsError = null, serverForm = null, probeServer = null, probeBusy = false, probeResult = null,
+                importSources = null, importBusy = false, importResults = null,
+                accountsAvailable = null, connectorAccounts = emptyList(), accountsError = null, connectorAuth = null,
+                error = error) }
         }
         val api = connectionManager.connectedApi
         if (api == null || generation == null || target == null || target != currentTarget()) {
@@ -617,6 +688,343 @@ class PluginManagerViewModel @Inject constructor(
             error = it.error ?: (plugins as? RpcResult.Err)?.error?.let { error -> "${error.code}: ${error.message}" },
         ) }
         refreshSpecialSettings(api, generation, (settings as? RpcResult.Ok)?.value)
+        startConnectorStreams(generation, target)
+    }
+
+    // ------------------------------------------------------------------ connectors / MCP servers
+
+    /**
+     * Watch the custom MCP server rows and connector accounts for one connection generation.
+     *
+     * Only the structured missing-route evidence (`gateway/invocation-unavailable` naming the
+     * endpoint) marks a capability absent and hides its section; any other failure leaves the last
+     * state alone. Both streams are replaced on refresh and when the generation changes.
+     */
+    private fun startConnectorStreams(generation: HostGeneration, target: Pair<String, String>) {
+        if (connectorsGeneration === generation) return
+        connectorsStream?.cancel()
+        accountsStream?.cancel()
+        connectorsGeneration = generation
+        connectorsStream = viewModelScope.launch {
+            try {
+                generation.mux.connectorsWatchServers().collect { list ->
+                    if (connectionManager.generation !== generation || _state.value.target != target) return@collect
+                    _state.update { state ->
+                        state.copy(
+                            connectorsAvailable = list.available,
+                            connectorsRevision = list.revision,
+                            customServers = if (list.available) list.servers else emptyList(),
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (connectionManager.generation !== generation) return@launch
+                val error = (failure as? RemoteStreamException)?.error
+                if (error != null && missingRemoteEndpoint(error.code, error.details, "connectors/watchServers")) {
+                    _state.update { it.copy(connectorsAvailable = false, customServers = emptyList()) }
+                }
+            }
+        }
+        accountsStream = viewModelScope.launch {
+            try {
+                generation.mux.connectorAccountsWatch().collect { view ->
+                    if (connectionManager.generation !== generation || _state.value.target != target) return@collect
+                    _state.update { it.copy(accountsAvailable = true, connectorAccounts = view.accounts) }
+                    followAccountOperations(view.accounts)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (connectionManager.generation !== generation) return@launch
+                val error = (failure as? RemoteStreamException)?.error
+                if (error != null && missingRemoteEndpoint(error.code, error.details, "connectorAccounts/watch")) {
+                    _state.update { it.copy(accountsAvailable = false, connectorAccounts = emptyList()) }
+                }
+            }
+        }
+    }
+
+    private fun stopConnectorStreams() {
+        connectorsStream?.cancel()
+        connectorsStream = null
+        accountsStream?.cancel()
+        accountsStream = null
+        connectorsGeneration = null
+        followedAccount = null
+        openedAuthorization = null
+    }
+
+    /** Open the authorization page once for the operation this client started; report its result notice. */
+    private fun followAccountOperations(accounts: List<ConnectorAccountEntry>) {
+        val followed = followedAccount ?: return
+        val entry = accounts.firstOrNull { it.key == followed.first }
+        val operation = entry?.operation?.takeIf { it.id == followed.second }
+        if (operation != null) {
+            val url = operation.authorizationUrl
+            if (url != null && openedAuthorization != operation.id) {
+                openedAuthorization = operation.id
+                viewModelScope.launch { prepareConnectorAuth(url) }
+            }
+        }
+        val result = entry?.result?.takeIf { it.id == followed.second }
+        if (result != null) {
+            followedAccount = null
+            result.notice?.let { notice ->
+                _state.update { it.copy(message = notice.resolve(java.util.Locale.getDefault().toLanguageTag())) }
+            }
+        }
+    }
+
+    /** A confused or refused connector write: conflict is the list moved on, refused is the Host's text. */
+    private fun connectorError(error: RpcError): String = when (error.code) {
+        "connectors/conflict" -> context.getString(R.string.connectors_conflict)
+        "connectors/refused" -> error.message
+        else -> "${error.code}: ${error.message}"
+    }
+
+    fun openConnectorServerForm(server: ConnectorsCustomServer? = null) {
+        val draft = if (server == null) {
+            ConnectorsServerDraft()
+        } else {
+            connectorDraftFromServer(server) ?: run {
+                _state.update { it.copy(connectorsError = context.getString(R.string.connectors_server_not_editable)) }
+                return
+            }
+        }
+        _state.update { it.copy(serverForm = ConnectorServerForm(editingId = server?.id, draft = draft),
+            connectorsError = null) }
+    }
+
+    fun updateConnectorDraft(draft: ConnectorsServerDraft) {
+        _state.update { state -> state.copy(serverForm = state.serverForm?.copy(draft = draft, error = null)) }
+    }
+
+    fun closeConnectorServerForm() {
+        _state.update { it.copy(serverForm = null) }
+    }
+
+    fun saveConnectorServer() {
+        val form = _state.value.serverForm ?: return
+        if (form.busy) return
+        viewModelScope.launch {
+            operations.withLock {
+                val api = connectionManager.connectedApi
+                if (!sameHost() || api == null) {
+                    _state.update { it.copy(serverForm = it.serverForm?.copy(
+                        error = context.getString(R.string.plugins_native_connection_unavailable))) }
+                    return@withLock
+                }
+                val revision = _state.value.connectorsRevision
+                if (revision == null) {
+                    _state.update { it.copy(serverForm = it.serverForm?.copy(
+                        error = context.getString(R.string.connectors_conflict))) }
+                    return@withLock
+                }
+                _state.update { it.copy(serverForm = it.serverForm?.copy(busy = true, error = null)) }
+                when (val result = api.connectorsSaveServer(form.draft, revision, form.editingId)) {
+                    is RpcResult.Ok -> _state.update { it.copy(serverForm = null, connectorsError = null) }
+                    is RpcResult.Err -> _state.update { it.copy(serverForm = it.serverForm?.copy(
+                        busy = false, error = connectorError(result.error))) }
+                    null -> _state.update { it.copy(serverForm = it.serverForm?.copy(
+                        busy = false, error = context.getString(R.string.plugins_native_connection_unavailable))) }
+                }
+                _state.update { if (it.serverForm != null) it.copy(serverForm = it.serverForm!!.copy(busy = false)) else it }
+            }
+        }
+    }
+
+    fun removeConnectorServer(server: ConnectorsCustomServer) {
+        connectorMutation({ api, revision -> api.connectorsRemoveServer(server.id, revision) })
+    }
+
+    fun setConnectorServerEnabled(server: ConnectorsCustomServer, enabled: Boolean) {
+        connectorMutation({ api, revision -> api.connectorsSetServerEnabled(server.id, enabled, revision) })
+    }
+
+    private fun connectorMutation(request: suspend (DshApiClient, String) -> RpcResult<JsonElement>) {
+        viewModelScope.launch {
+            operations.withLock {
+                val api = connectionManager.connectedApi
+                if (!sameHost() || api == null) {
+                    _state.update { it.copy(connectorsError =
+                        context.getString(R.string.plugins_native_connection_unavailable)) }
+                    return@withLock
+                }
+                val revision = _state.value.connectorsRevision
+                if (revision == null) {
+                    _state.update { it.copy(connectorsError = context.getString(R.string.connectors_conflict)) }
+                    return@withLock
+                }
+                _state.update { it.copy(connectorsError = null) }
+                when (val result = request(api, revision)) {
+                    is RpcResult.Ok -> _state.update { it.copy(connectorsError = null) }
+                    is RpcResult.Err -> _state.update { it.copy(connectorsError = connectorError(result.error)) }
+                    null -> _state.update { it.copy(connectorsError =
+                        context.getString(R.string.plugins_native_connection_unavailable)) }
+                }
+            }
+        }
+    }
+
+    fun probeConnectorServer(server: ConnectorsCustomServer) {
+        viewModelScope.launch {
+            operations.withLock {
+                val api = connectionManager.connectedApi
+                if (!sameHost() || api == null) {
+                    _state.update { it.copy(connectorsError =
+                        context.getString(R.string.plugins_native_connection_unavailable)) }
+                    return@withLock
+                }
+                _state.update { it.copy(probeBusy = true, probeServer = server.name, probeResult = null,
+                    connectorsError = null) }
+                when (val result = api.mcpManagerProbe(server.name)) {
+                    is RpcResult.Ok -> _state.update { it.copy(probeResult = result.value, probeBusy = false) }
+                    is RpcResult.Err -> _state.update { it.copy(probeBusy = false,
+                        connectorsError = "${result.error.code}: ${result.error.message}") }
+                    null -> _state.update { it.copy(probeBusy = false) }
+                }
+            }
+        }
+    }
+
+    fun scanConnectorImports() {
+        viewModelScope.launch {
+            operations.withLock {
+                val api = connectionManager.connectedApi
+                if (!sameHost() || api == null) {
+                    _state.update { it.copy(connectorsError =
+                        context.getString(R.string.plugins_native_connection_unavailable)) }
+                    return@withLock
+                }
+                _state.update { it.copy(importBusy = true, importSources = null, importResults = null,
+                    connectorsError = null) }
+                when (val result = api.connectorsScanImports()) {
+                    is RpcResult.Ok -> _state.update { it.copy(importSources = result.value, importBusy = false) }
+                    is RpcResult.Err -> _state.update { it.copy(importBusy = false,
+                        connectorsError = "${result.error.code}: ${result.error.message}") }
+                    null -> _state.update { it.copy(importBusy = false) }
+                }
+            }
+        }
+    }
+
+    fun importConnectorServers(picks: List<ConnectorsImportPick>) {
+        if (picks.isEmpty()) return
+        viewModelScope.launch {
+            operations.withLock {
+                val api = connectionManager.connectedApi
+                if (!sameHost() || api == null) {
+                    _state.update { it.copy(connectorsError =
+                        context.getString(R.string.plugins_native_connection_unavailable)) }
+                    return@withLock
+                }
+                _state.update { it.copy(importBusy = true, importResults = null, connectorsError = null) }
+                when (val result = api.connectorsImportServers(picks)) {
+                    is RpcResult.Ok -> _state.update { it.copy(importResults = result.value, importBusy = false) }
+                    is RpcResult.Err -> _state.update { it.copy(importBusy = false,
+                        connectorsError = "${result.error.code}: ${result.error.message}") }
+                    null -> _state.update { it.copy(importBusy = false) }
+                }
+            }
+        }
+    }
+
+    fun closeConnectorImports() {
+        _state.update { it.copy(importSources = null, importResults = null, importBusy = false) }
+    }
+
+    fun startConnectorAccount(key: String, operation: String) {
+        viewModelScope.launch {
+            operations.withLock {
+                val api = connectionManager.connectedApi
+                if (!sameHost() || api == null) {
+                    _state.update { it.copy(accountsError =
+                        context.getString(R.string.plugins_native_connection_unavailable)) }
+                    return@withLock
+                }
+                when (val result = api.connectorAccountsStart(key, operation)) {
+                    is RpcResult.Ok -> {
+                        followedAccount = key to result.value
+                        openedAuthorization = null
+                        _state.update { it.copy(accountsError = null) }
+                        followAccountOperations(_state.value.connectorAccounts)
+                    }
+                    is RpcResult.Err -> _state.update { it.copy(accountsError =
+                        "${result.error.code}: ${result.error.message}") }
+                    null -> _state.update { it.copy(accountsError =
+                        context.getString(R.string.plugins_native_connection_unavailable)) }
+                }
+            }
+        }
+    }
+
+    fun cancelConnectorAccount(key: String, id: String) {
+        viewModelScope.launch {
+            operations.withLock {
+                val api = connectionManager.connectedApi
+                if (!sameHost() || api == null) {
+                    _state.update { it.copy(accountsError =
+                        context.getString(R.string.plugins_native_connection_unavailable)) }
+                    return@withLock
+                }
+                when (val result = api.connectorAccountsCancel(key, id)) {
+                    is RpcResult.Ok -> _state.update { it.copy(accountsError = null) }
+                    is RpcResult.Err -> _state.update { it.copy(accountsError =
+                        "${result.error.code}: ${result.error.message}") }
+                    null -> _state.update { it.copy(accountsError =
+                        context.getString(R.string.plugins_native_connection_unavailable)) }
+                }
+            }
+        }
+    }
+
+    /** Open one connector authorization page in the app's origin-rewriting WebView. */
+    fun openConnectorAuthorization(url: String?) {
+        if (url.isNullOrBlank()) return
+        viewModelScope.launch { prepareConnectorAuth(url) }
+    }
+
+    private suspend fun prepareConnectorAuth(authorizationUrl: String) {
+        val hostState = connectionManager.state.value
+        val host = hostState.host
+        if (hostState.phase != ConnectionPhase.CONNECTED || host == null || connectionManager.connectedApi == null) {
+            _state.update { it.copy(accountsError = context.getString(R.string.plugins_native_connection_unavailable)) }
+            return
+        }
+        try {
+            connectionManager.refreshLaunchTokenFromHost()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A Host without token login, or a transient failure, keeps the stored launch token.
+        }
+        val current = connectionManager.state.value
+        val currentHost = current.host ?: host
+        if (current.phase != ConnectionPhase.CONNECTED) {
+            _state.update { it.copy(accountsError = context.getString(R.string.plugins_native_connection_unavailable)) }
+            return
+        }
+        val base = connectionManager.pairingBaseUrl(currentHost)
+        val loginUrl = harnessWebUrl(base, currentHost.launchToken)
+        val api = connectionManager.connectedApi
+        var hostOrigin: String? = null
+        if (api != null) {
+            (api.remoteConnectionStatus(null) as? RpcResult.Ok)?.value?.url?.let { hostOrigin = originOf(it) }
+            if (hostOrigin == null) {
+                (api.remoteConnectionLoginUrl() as? RpcResult.Ok)?.value?.let { hostOrigin = originOf(it) }
+            }
+        }
+        val route = ConnectorAuthRoute(hostOrigin.orEmpty(), base)
+        _state.update { it.copy(
+            connectorAuth = ConnectorAuthLaunch(authorizationUrl, route, loginUrl),
+            accountsError = null,
+        ) }
+    }
+
+    fun closeConnectorAuth() {
+        _state.update { it.copy(connectorAuth = null) }
     }
 
     fun clearMessage() { _state.update { it.copy(message = null, error = null) } }

@@ -103,6 +103,8 @@ Harness 0.3.0 lists a `rewind` Session origin like an ordinary Session, publishe
 
 Harness 0.3.0-rc.2 added Host-owned deadlines to blocking questions (a `timeout` handle on the request, observed through `userQuestions/watchTimeout` and disabled with `userQuestions/holdTimeout`), and moved side-conversation creation out of `session/fork` into a separate `sidechat` plugin.
 
+The plugin manager also lists the official connectors and, when the Host enables the experimental Connectors bundle, manages custom MCP servers, imports them from other tools, and shows connector accounts; authorization pages open in the app through the same Host Web proxy, and entries are hidden when the Host does not provide those services.
+
 Settings includes Remote connection when the Host composes the `remoteConnection` plugin: the app mirrors the access address with its token-bearing login link, QR login, pairing approvals, and device management; a Host without the plugin reports the feature as unavailable. On connection and before opening the in-app Web page, the app reads `remoteConnection/loginUrl` to refresh the saved process launch token, so Web opens always use the current token; older Hosts keep using the saved token. The app's own connection can sign in with the launch token, an owner-approved pairing code, or a scanned login QR code.
 
 ## Project structure
