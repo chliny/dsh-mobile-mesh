@@ -88,7 +88,7 @@ class HarnessSessionStore @Inject constructor(
     suspend fun pair(host: HostConfig, baseUrl: String, tokenInput: String, hostHeader: String? = null): SessionExchange {
         val token = HarnessSession.tokenFrom(tokenInput) ?: return SessionExchange.Refused(0)
         val outcome = HarnessSession.exchange(
-            baseUrl, token, okHttpClient.forTlsEndpoint(host), hostHeader = hostHeader,
+            baseUrl, token, okHttpClient.forHarnessEndpoint(host), hostHeader = hostHeader,
         )
         if (outcome is SessionExchange.Granted) {
             storeCookie(host, outcome.cookie, outcome.expiresAtMillis)
@@ -104,7 +104,7 @@ class HarnessSessionStore @Inject constructor(
     ): PairingCreateOutcome = HarnessRemoteLogin.createPairing(
         baseUrl = baseUrl,
         credential = credential,
-        client = okHttpClient.forTlsEndpoint(host),
+        client = okHttpClient.forHarnessEndpoint(host),
         hostHeader = host.harnessAuthority,
     )
 
@@ -119,7 +119,7 @@ class HarnessSessionStore @Inject constructor(
             baseUrl = baseUrl,
             credential = credential,
             cancel = cancel,
-            client = okHttpClient.forTlsEndpoint(host),
+            client = okHttpClient.forHarnessEndpoint(host),
             hostHeader = host.harnessAuthority,
         )
         if (!cancel && outcome is PairingPollOutcome.Completed) {
@@ -137,7 +137,7 @@ class HarnessSessionStore @Inject constructor(
         val outcome = HarnessRemoteLogin.exchangeQr(
             baseUrl = baseUrl,
             token = token,
-            client = okHttpClient.forTlsEndpoint(host),
+            client = okHttpClient.forHarnessEndpoint(host),
             hostHeader = host.harnessAuthority,
         )
         if (outcome is RemoteCookieGrant.Granted) {

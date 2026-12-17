@@ -40,6 +40,10 @@ class RemoteLoginStoreTest {
             )
             val qr = sessions.exchangeQr(host, server.url("/").toString(), token)
             assertTrue(qr is RemoteCookieGrant.Granted)
+            val qrRequest = server.takeRequest()
+            assertEquals("\"Android\"", qrRequest.getHeader("sec-ch-ua-platform"))
+            assertEquals("?1", qrRequest.getHeader("sec-ch-ua-mobile"))
+            assertTrue(qrRequest.getHeader("User-Agent").orEmpty().startsWith("DSH Mobile Mesh/"))
             assertEquals("dsh-remote-qr=qr-cookie", sessions.cookie(host))
             assertNotNull(sessions.refreshAt(host))
 

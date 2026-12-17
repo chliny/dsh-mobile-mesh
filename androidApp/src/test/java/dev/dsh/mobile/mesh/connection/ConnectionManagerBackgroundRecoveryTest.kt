@@ -29,7 +29,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
@@ -73,6 +78,39 @@ class ConnectionManagerBackgroundRecoveryTest {
         ) { manager, _, _, _, _ ->
             await { manager.state.value.host?.launchToken == "fresh-token" }
             assertEquals("fresh-token", hostsStore.hosts.first().single().launchToken)
+        }
+    }
+
+    @Test
+    fun `connecting holds a device presence stream for the directory`() = runBlocking {
+        withConnectedHarness { _, harness, _, _, _ ->
+            await { harness.openStreamEndpoints().contains("deviceHub/presence") }
+        }
+    }
+
+    @Test
+    fun `device presence reports this app's display fields`() = runBlocking {
+        val reported = CompletableDeferred<JsonObject>()
+        withConnectedHarness(
+            onHarnessStarted = { harness, _ ->
+                harness.remote("deviceHub", "reportBrowserDetails", setOf("details")) { args ->
+                    reported.complete(args["details"] as JsonObject)
+                    JsonNull
+                }
+            },
+        ) { _, harness, _, _, _ ->
+            await { harness.openStreamEndpoints().contains("deviceHub/presence") }
+            harness.pushStream(
+                "deviceHub/presence",
+                buildJsonObject {
+                    put("hostId", "mock-host")
+                    put("recognition", JsonNull)
+                },
+            )
+            val details = withTimeout(5_000) { reported.await() }
+            assertEquals("Android", details["platform"]!!.jsonPrimitive.content)
+            val browser = details["browser"]!!.jsonObject
+            assertEquals("DSH Mobile Mesh", browser["name"]!!.jsonPrimitive.content)
         }
     }
 

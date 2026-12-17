@@ -2,11 +2,13 @@ package dev.dsh.mobile.mesh.core.wire
 
 import dev.dsh.mobile.mesh.core.wire.dto.DeviceList
 import dev.dsh.mobile.mesh.core.wire.dto.DeviceLogoutResult
+import dev.dsh.mobile.mesh.core.wire.dto.DeviceBrowserDetailsReport
 import dev.dsh.mobile.mesh.core.wire.dto.PairingRequestsValue
 import dev.dsh.mobile.mesh.core.wire.dto.RemoteConnectionStatus
 import dev.dsh.mobile.mesh.core.wire.dto.RemoteLoginTicket
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -69,4 +71,14 @@ suspend fun DshApiClient.deviceHubRequestLogout(deviceId: String): RpcResult<Dev
         "deviceHub/requestLogout",
         buildJsonObject { put("deviceId", JsonPrimitive(deviceId)) },
         DeviceLogoutResult.serializer(),
+    )
+
+/** Add native-client display fields to the active login while its presence stream is open. */
+suspend fun DshApiClient.deviceHubReportBrowserDetails(
+    details: DeviceBrowserDetailsReport,
+): RpcResult<JsonElement> =
+    call(
+        "deviceHub/reportBrowserDetails",
+        buildJsonObject { put("details", encodeToJsonElement(DeviceBrowserDetailsReport.serializer(), details)) },
+        JsonElement.serializer(),
     )

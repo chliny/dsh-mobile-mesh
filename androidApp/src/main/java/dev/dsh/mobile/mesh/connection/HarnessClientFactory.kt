@@ -44,7 +44,7 @@ class HarnessClientFactory @Inject constructor(
         return DshApiClient(
             transport = OkHttpRpcTransport(
                 baseUrl = baseUrl,
-                client = okHttpClient.forTlsEndpoint(config),
+                client = okHttpClient.forHarnessEndpoint(config),
                 connectTimeoutMs = timeouts?.connectMs ?: DEFAULT_TIMEOUT_MS,
                 readTimeoutMs = timeouts?.readMs ?: DEFAULT_TIMEOUT_MS,
                 cookie = cookieFor(config),
@@ -60,7 +60,7 @@ class HarnessClientFactory @Inject constructor(
      * authenticated `/api` surface, and the web client renders workspace images through it.
      */
     suspend fun fileApiFor(config: HostConfig, baseUrl: String = config.baseUrl): HarnessFileApi =
-        HarnessFileApi(baseUrl, cookieFor(config), config.harnessAuthority, okHttpClient.forTlsEndpoint(config))
+        HarnessFileApi(baseUrl, cookieFor(config), config.harnessAuthority, okHttpClient.forHarnessEndpoint(config))
 
     /**
      * The mux carrying every stream of one connection generation.
@@ -75,7 +75,7 @@ class HarnessClientFactory @Inject constructor(
         initialLatencyMs: Long? = null,
     ): RemoteStreamMux {
         val cookie = cookieFor(config)
-        val websocketClient = okHttpClient.forTlsEndpoint(config).newBuilder()
+        val websocketClient = okHttpClient.forHarnessEndpoint(config).newBuilder()
             .pingInterval(
                 webSocketPingIntervalMs(config.meshTransport, initialLatencyMs),
                 java.util.concurrent.TimeUnit.MILLISECONDS,

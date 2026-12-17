@@ -24,10 +24,12 @@ import dev.dsh.mobile.mesh.ui.screens.connect.ConnectFailure
 import dev.dsh.mobile.mesh.ui.shouldRearmConnectionRecoveryOverlay
 import dev.dsh.mobile.mesh.core.wire.HostGeneration
 import dev.dsh.mobile.mesh.core.wire.RemoteStreamMux
+import dev.dsh.mobile.mesh.core.wire.RemoteStreamException
 import dev.dsh.mobile.mesh.core.wire.dto.RemoteEventFrame
 import dev.dsh.mobile.mesh.core.wire.SessionExchange
 import dev.dsh.mobile.mesh.core.wire.TransportFailure
 import dev.dsh.mobile.mesh.core.wire.TransportFailures
+import dev.dsh.mobile.mesh.core.wire.deviceHubReportBrowserDetails
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -41,6 +43,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
@@ -352,6 +355,7 @@ class ConnectionManager @Inject constructor(
     /** Serializes token-link reads from connection publication and the Web-page entry. */
     private val launchTokenRefreshMutex = Mutex()
     @Volatile private var launchTokenRefreshJob: Job? = null
+    @Volatile private var devicePresenceJob: Job? = null
     /** Host whose stored launch token the last proactive exchange refused; retrying it is pointless. */
     @Volatile private var sessionRefreshBlockedHostId: String? = null
     private val _sessionTokenStale = MutableStateFlow(false)
@@ -548,6 +552,7 @@ class ConnectionManager @Inject constructor(
             lastPublishedGeneration = generation
             connectedGenerations.tryEmit(generation)
             scheduleLaunchTokenRefresh()
+            startDevicePresence(generation, generationApi)
             lastMuxCarrierFailure = null
             maybeStartService()
             trace("generation-published", "host=${host?.id} clientId=${generation.clientId} foreground=$appInForeground")
@@ -754,6 +759,55 @@ class ConnectionManager @Inject constructor(
                 throw cancelled
             } catch (error: Throwable) {
                 Log.w("ConnectionManager", "Could not refresh the stored launch token", error)
+            }
+        }
+    }
+
+    /**
+     * Hold the Host device directory's presence stream for this generation.
+     *
+     * The directory marks a login online only while its own presence stream is consumed; without
+     * it a connected native client stays "Waiting for connection". The first frame proves the
+     * stream is admitted, after which the app reports its display fields for this login.
+     */
+    private fun startDevicePresence(generation: HostGeneration, api: DshApiClient) {
+        devicePresenceJob?.cancel()
+        devicePresenceJob = scope.launch {
+            val report = currentDeviceBrowserDetailsReport()
+            var retryDelayMs = 2_000L
+            while (isActive && this@ConnectionManager.generation === generation && !generation.mux.isClosed) {
+                var reported = false
+                try {
+                    generation.mux.openStream("deviceHub/presence").collect {
+                        if (!reported) {
+                            reported = true
+                            try {
+                                api.deviceHubReportBrowserDetails(report)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                // An older Host lacks the report route; request headers still identify us.
+                            }
+                        }
+                    }
+                    return@launch
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: RemoteStreamException) {
+                    if (error.carrier) return@launch
+                    val retryable = when (error.error.code) {
+                        "device-hub/disposed" -> true
+                        "gateway/definition-unavailable",
+                        "gateway/service-unavailable",
+                        -> true
+                        "gateway/invocation-unavailable" ->
+                            !missingRemoteEndpoint(error.error.code, error.error.details, "deviceHub/presence")
+                        else -> false
+                    }
+                    if (!retryable) return@launch
+                }
+                delay(retryDelayMs)
+                retryDelayMs = (retryDelayMs * 2).coerceAtMost(10_000L)
             }
         }
     }
@@ -1639,6 +1693,8 @@ class ConnectionManager @Inject constructor(
     }
 
     private fun retirePublishedConnection(stopConnectionService: Boolean = true) {
+        devicePresenceJob?.cancel()
+        devicePresenceJob = null
         lastMuxCarrierFailure = null
         synchronized(publicationLock) {
             loopFence.invalidate()
@@ -2471,7 +2527,10 @@ class ConnectionManager @Inject constructor(
                     )
                     return@launch
                 }
-                if (reachedHost) scheduleLaunchTokenRefresh()
+                if (reachedHost) {
+                    scheduleLaunchTokenRefresh()
+                    startDevicePresence(expectedGeneration, expectedApi)
+                }
                 val probeElapsedMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - probeStartedAt)
                 trace(
                     "probe-result",

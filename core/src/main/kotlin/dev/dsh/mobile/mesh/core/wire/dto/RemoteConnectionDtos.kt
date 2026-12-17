@@ -61,6 +61,17 @@ data class DeviceBrowserInfo(
     val version: String? = null,
 )
 
+/** Display fields a native or browser client reports for its own active login. */
+@Serializable
+data class DeviceBrowserDetailsReport(
+    val platform: String? = null,
+    val platformVersion: String? = null,
+    val model: String? = null,
+    val browser: DeviceBrowserInfo? = null,
+    /** Only valid together with an iOS platform; the app never sends it. */
+    @SerialName("desktopModeIPad") val desktopModeIPad: Boolean? = null,
+)
+
 /** One provider observation on a device row; sources and statuses are open strings. */
 @Serializable
 data class DevicePresenceState(

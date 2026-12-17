@@ -92,6 +92,9 @@ class MockHarness(
      */
     private val muxSockets = ConcurrentHashMap<WebSocketSession, ConcurrentHashMap<String, String>>()
 
+    /** Endpoints of the logical streams currently open on every connected mux socket. */
+    fun openStreamEndpoints(): List<String> = muxSockets.values.flatMap { it.values.toList() }
+
     /** The client id handed out with the `ready` frame; every answer must carry it back. */
     val clientId: String = "mock-client"
 
