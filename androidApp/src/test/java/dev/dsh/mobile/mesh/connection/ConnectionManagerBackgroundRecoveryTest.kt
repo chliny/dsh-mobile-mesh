@@ -178,7 +178,7 @@ class ConnectionManagerBackgroundRecoveryTest {
                 Mockito.doAnswer {
                     events += "stale"
                     null
-                }.`when`(zeroTier).noteDefaultNetworkChanged()
+                }.`when`(zeroTier).noteRetainedPathStale()
             },
         ) { manager, harness, _, _, _ ->
             // Hold the real probe request past its 6s ZeroTier timeout; a server-side error would
@@ -202,6 +202,53 @@ class ConnectionManagerBackgroundRecoveryTest {
             val after = events.drop(triggerIndex)
             assertTrue(
                 "A failed foreground probe must mark the retained path stale before the first recovery dial",
+                after.indexOf("stale") < after.indexOf("renew"),
+            )
+        }
+    }
+
+    @Test
+    fun `background generation failure marks the retained ZeroTier path stale before recovery dials`() = runBlocking {
+        val events = CopyOnWriteArrayList<String>()
+        withConnectedHarness(
+            meshTransport = MeshTransport.ZERO_TIER,
+            relayAttempt = { port ->
+                events += "renew"
+                MeshRelay("127.0.0.1", port)
+            },
+            onZeroTierReady = { zeroTier ->
+                Mockito.doAnswer {
+                    events += "stale"
+                    null
+                }.`when`(zeroTier).noteRetainedPathStale()
+            },
+        ) { manager, harness, _, _, original ->
+            manager.onAppBackgrounded()
+            // Ignore the setup-phase dial; only failures after this marker belong to the test.
+            events.add("trigger")
+            val triggerIndex = events.indexOf("trigger")
+            var previous: HostGeneration = original
+            harness.closeMuxSockets()
+            await { "stale" in events.drop(triggerIndex) }
+            assertFalse(
+                "The first generation failure must mark the stale path before carrier renewal",
+                "renew" in events.drop(triggerIndex),
+            )
+            await { manager.generation != null && manager.generation !== previous }
+            previous = requireNotNull(manager.generation)
+            repeat(2) {
+                harness.closeMuxSockets()
+                await { manager.generation != null && manager.generation !== previous }
+                previous = requireNotNull(manager.generation)
+            }
+
+            await {
+                val after = events.drop(triggerIndex)
+                "stale" in after && "renew" in after
+            }
+            val after = events.drop(triggerIndex)
+            assertTrue(
+                "A background generation failure must mark the retained path stale before the recovery dial",
                 after.indexOf("stale") < after.indexOf("renew"),
             )
         }

@@ -341,16 +341,23 @@ class ZeroTierConnector @Inject constructor(
     }
 
     /**
-     * Cached direct paths are no longer trustworthy: Android replaced its default network, or an
-     * end-to-end check against the retained node just failed. The native node outlives the
-     * suspension, so the paths it learned on the previous underlay stay cached and preferred until
-     * they expire.
+     * Android replaced its default network. The native node outlives the suspension, so the paths
+     * it learned on the previous underlay stay cached and preferred until they expire.
      */
     fun noteDefaultNetworkChanged() {
         defaultNetworkChanged.set(true)
         // A fresh handover earns its own reset; without this a second switch inside one failed
         // recovery run would keep dialing paths cached on the network before it.
         peerPathsResetForRun.set(false)
+    }
+
+    /**
+     * End-to-end traffic proved the retained ZeroTier path unusable without an Android network
+     * change. The next dial, including a generation retry through the existing relay, must reset
+     * cached paths; the per-run guard still limits a genuine host outage to one reset.
+     */
+    fun noteRetainedPathStale() {
+        defaultNetworkChanged.set(true)
     }
 
     /**
@@ -820,7 +827,15 @@ class ZeroTierConnector @Inject constructor(
         Log.d(TAG, "Opening ZeroTier relay targetCount=${addresses.size}")
         val bindStart = timing.start("relay-bind")
         val nextRelay = try {
-            ZeroTierRelay(addresses, remotePort, executor, targetConnectTimeoutMs, dialed)
+            ZeroTierRelay(
+                addresses,
+                remotePort,
+                executor,
+                targetConnectTimeoutMs,
+                dialed,
+                beforeDial = { resetStalePeerPathsIfNeeded(consecutiveNotReady.get()) },
+                onDialSucceeded = { peerPathsResetForRun.set(false) },
+            )
         } catch (error: Throwable) {
             closeDialed(dialed)
             throw error
@@ -1034,6 +1049,8 @@ private class ZeroTierRelay(
     private val executor: ExecutorService,
     targetConnectTimeoutMs: Int,
     dialed: DialedTarget? = null,
+    private val beforeDial: () -> Unit,
+    private val onDialSucceeded: () -> Unit,
 ) : Closeable {
     private val server = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
     private val workers = ConcurrentHashMap.newKeySet<ZeroTierForwardWorker>()
@@ -1179,6 +1196,10 @@ private class ZeroTierRelay(
             Log.d(TAG, "ZeroTier relay adopted a proven connection ${ZeroTierDiagnosticTargets.describe(address)}")
             return RelayDial(socket, address, proven = true)
         }
+        // A new stream after a generation failure may be the generation retry itself: it must not
+        // dial a cached ZeroTier path that the failed generation just proved unable to carry
+        // traffic. The connector keeps this to one reset per recovery run.
+        beforeDial()
         val connectStartedAt = System.nanoTime()
         addresses.forEach { address ->
             val remainingMs = remainingConnectTimeoutMs(targetConnectTimeoutMs, connectStartedAt, System.nanoTime())
@@ -1189,6 +1210,7 @@ private class ZeroTierRelay(
             val failure = runCatching { socket.connect(address, remotePort, remainingMs) }.exceptionOrNull()
             if (failure == null && connectingSockets.finish(socket, connected = true)) {
                 Log.d(TAG, "ZeroTier relay connected ${ZeroTierDiagnosticTargets.describe(address)}")
+                onDialSucceeded()
                 return RelayDial(socket, address, proven = false)
             }
             // `finish(false)` closes after the bounded native call returns. If relay shutdown won

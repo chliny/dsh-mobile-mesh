@@ -106,7 +106,7 @@ class MeshTransportManager @Inject constructor(
      * next recovery dial must reset them before it can black-hole its TCP SYNs.
      */
     fun noteRetainedPathStale() {
-        if (activeTransport() == MeshTransport.ZERO_TIER) zeroTier.noteDefaultNetworkChanged()
+        if (activeTransport() == MeshTransport.ZERO_TIER) zeroTier.noteRetainedPathStale()
     }
 
     suspend fun stop() {

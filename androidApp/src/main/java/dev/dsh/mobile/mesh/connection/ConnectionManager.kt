@@ -660,6 +660,13 @@ class ConnectionManager @Inject constructor(
                     " foreground=$appInForeground retained=$keepConnectedInBackground" +
                     " recoveryInFlight=${synchronized(recoveryLock) { transportRecoveryInFlight }}",
             )
+            val carrierCanRenew = loopFailureCanRenewCarrier(failure)
+            if (carrierCanRenew) {
+                // The generation failure proves the retained path cannot carry traffic. Mark
+                // cached ZeroTier paths stale now so even a generation retry that dials through
+                // the existing relay resets them before using the dead path again.
+                meshTransport.noteRetainedPathStale()
+            }
             val diagnosed = ConnectFailure.from(failure)
             // A 401 from an established host is almost always its absolute cookie lifetime running
             // out. Exchange the stored launch token once, silently, so the next generation carries
@@ -679,7 +686,7 @@ class ConnectionManager @Inject constructor(
                     recoveryInFlight = synchronized(recoveryLock) { transportRecoveryInFlight },
                     failedAttempt = attempt,
                     isCarrierFailure = loopFailureIsCarrierFailure(carrierFailure ?: lastMuxCarrierFailure),
-                ) && loopFailureCanRenewCarrier(failure) && shouldRenewCarrierAfterGenerationFailure(
+                ) && carrierCanRenew && shouldRenewCarrierAfterGenerationFailure(
                     hasActiveHost = activeHost != null,
                     appInForeground = appInForeground,
                     retainInBackground = keepConnectedInBackground,
