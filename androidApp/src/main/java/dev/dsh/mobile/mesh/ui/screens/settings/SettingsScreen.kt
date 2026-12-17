@@ -416,8 +416,7 @@ fun SettingsScreen(
     )
     if (webOpen) {
         HarnessWebScreen(
-            baseUrl = viewModel::webBaseUrl,
-            launchToken = viewModel::webLaunchToken,
+            loadUrl = viewModel::prepareWebUrl,
             sessionCookie = viewModel::webSessionCookie,
             onClose = { webOpen = false },
         )
@@ -425,6 +424,7 @@ fun SettingsScreen(
     when (hostSection) {
         HostSettingsSection.Agent -> AgentSettings(onClose = { hostSection = null })
         HostSettingsSection.Models -> HostModelsSettings(onClose = { hostSection = null })
+        HostSettingsSection.RemoteConnection -> RemoteConnectionSettingsPage(onClose = { hostSection = null })
         null -> Unit
     }
 
@@ -549,6 +549,7 @@ fun SettingsScreen(
 private enum class HostSettingsSection(@StringRes val title: Int) {
     Agent(R.string.host_agent_settings_title),
     Models(R.string.models_title),
+    RemoteConnection(R.string.remote_connection_title),
 }
 
 @Composable

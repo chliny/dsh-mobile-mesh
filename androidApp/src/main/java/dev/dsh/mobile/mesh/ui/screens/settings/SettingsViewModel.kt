@@ -88,6 +88,30 @@ class SettingsViewModel @Inject constructor(
     fun webLaunchToken(): String = connectionManager.state.value.host?.launchToken.orEmpty()
 
     /**
+     * Resolve the Web page URL with a token that is fresh as of this open.
+     *
+     * The Host advertises a token-bearing login link through Remote connection even after a
+     * restart rotated the process launch token. Read it before every open so the WebView always
+     * opens with a working token; an older Host without that route falls back to the stored token.
+     */
+    suspend fun prepareWebUrl(): String? {
+        val state = connectionManager.state.value
+        val host = state.host ?: return null
+        if (state.phase != ConnectionPhase.CONNECTED) return null
+        try {
+            connectionManager.refreshLaunchTokenFromHost()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // An older Host or a transient read failure falls back to the stored launch token.
+        }
+        val current = connectionManager.state.value
+        if (current.phase != ConnectionPhase.CONNECTED) return null
+        val currentHost = current.host ?: host
+        return harnessWebUrl(connectionManager.pairingBaseUrl(currentHost), currentHost.launchToken)
+    }
+
+    /**
      * The stored browser session cookie, when the WebView's origin is the authority the cookie
      * was signed for. It authenticates the Web UI without the launch token; a relay origin
      * (SSH/ZeroTier local forward) has another authority, so there the token stays the only

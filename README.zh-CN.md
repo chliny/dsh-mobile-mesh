@@ -41,6 +41,8 @@ Harness 0.2.3 把模型目录和原生桌面相关路由移出了 `session` 命�
 
 Harness 0.3.0 把 `rewind` 来源的会话当作普通会话列出，发布 `agentPresetSelectable` 让预设选择跟随 Host 规则，并支持把终端交还给智能体。
 
+App 设置中的「远程连接」与 Host 的 `remoteConnection` 插件同步：提供带 token 的访问地址与复制链接、二维码登录、配对申请审批和设备管理；未组合该插件的旧 Host 会显示为不可用。App 在连接成功时和打开内置 Web 页面前调用 `remoteConnection/loginUrl` 刷新保存的进程启动 token，使 Web 页始终使用当前 token 打开；旧 Host 没有该路由时继续使用已保存的 token。
+
 ## 参考
 
 - [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)

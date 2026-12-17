@@ -43,6 +43,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +55,7 @@ import dev.dsh.mobile.mesh.BuildConfig
 import dev.dsh.mobile.mesh.R
 import dev.dsh.mobile.mesh.ui.theme.DsSpacing
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.net.URLEncoder
 
 /**
@@ -89,14 +91,15 @@ internal fun harnessCookieOriginMatches(baseUrl: String, harnessAuthority: Strin
  * configuration page is a browser-half component registered into the Web shell, and the native
  * screens deliberately do not generate forms the Web does not show.
  *
- * The origin and token are read live on every load, so a retry after an SSH/mesh relay was
- * rebuilt uses the relay's current address instead of the one it had when the screen opened.
+ * The URL is resolved on every load, so a retry after an SSH/mesh relay was rebuilt or after the
+ * Host rotated its launch token uses the current address and token instead of the ones from when
+ * the screen opened.
  */
 @Composable
-internal fun HarnessWebScreen(baseUrl: () -> String?, launchToken: () -> String,
-    sessionCookie: suspend () -> String?, onClose: () -> Unit) {
+internal fun HarnessWebScreen(loadUrl: suspend () -> String?, sessionCookie: suspend () -> String?,
+    onClose: () -> Unit) {
     val context = LocalContext.current
-    fun currentUrl(): String? = baseUrl()?.let { harnessWebUrl(it, launchToken()) }
+    val scope = rememberCoroutineScope()
     var pageUrl by remember { mutableStateOf<String?>(null) }
     val authority = remember(pageUrl) { pageUrl?.let { runCatching { Uri.parse(it).authority }.getOrNull() } }
     val openExternal = remember(context) { { target: Uri ->
@@ -111,42 +114,53 @@ internal fun HarnessWebScreen(baseUrl: () -> String?, launchToken: () -> String,
     var mainFrameError by remember { mutableStateOf(false) }
     var rendererDead by remember { mutableStateOf(false) }
     var generation by remember { mutableIntStateOf(0) }
+    var loadRequest by remember { mutableIntStateOf(0) }
     val background = MaterialTheme.colorScheme.background.toArgb()
 
     // Seed the WebView's cookie jar with the app's own session when it belongs to this origin.
     // The Host accepts it in place of the launch token, so a direct connection keeps working
     // even after the token was rotated; a relay origin gets nothing and falls back to the token.
     LaunchedEffect(Unit) {
-        val url = currentUrl()
+        val request = ++loadRequest
+        loading = true
+        val url = loadUrl()
+        if (request != loadRequest) return@LaunchedEffect
         pageUrl = url
         if (url != null) {
             sessionCookie()?.let { cookie ->
+                if (request != loadRequest) return@LaunchedEffect
                 // Keep the Host's own attributes: the cookie is a bearer credential, so the
                 // WebView must not let page script read it, and TLS keeps it off plain HTTP.
                 val secure = if (url.startsWith("https://")) "; Secure" else ""
                 CookieManager.getInstance().setCookie(url, "$cookie; Path=/; HttpOnly; SameSite=Strict$secure")
             }
         }
+        if (request != loadRequest) return@LaunchedEffect
         loading = url != null
         ready = true
     }
 
     fun reload() {
-        val next = currentUrl()
-        val live = webView
-        pageUrl = next
+        val request = ++loadRequest
         failed = false
         authFailed = false
         mainFrameError = false
         clearedHistory = false
-        loading = next != null
-        // A live WebView reloads in place and keeps its page state. A fresh one is built only when
-        // there is none, or when the system killed the renderer: a dead renderer never draws or
-        // delivers page callbacks again, so replacing it is the only recovery.
-        when {
-            next == null -> webView = null
-            live != null && !rendererDead -> live.loadUrl(next)
-            else -> generation++
+        loading = true
+        scope.launch {
+            val next = loadUrl()
+            if (request != loadRequest) return@launch
+            val live = webView
+            pageUrl = next
+            loading = next != null
+            // A live WebView reloads in place and keeps its page state. A fresh one is built only
+            // when there is none, or when the system killed the renderer: a dead renderer never
+            // draws or delivers page callbacks again, so replacing it is the only recovery.
+            when {
+                next == null -> webView = null
+                live != null && !rendererDead -> live.loadUrl(next)
+                else -> generation++
+            }
         }
     }
 

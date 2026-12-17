@@ -143,6 +143,7 @@ dependencies {
     implementation(libs.markdown.renderer.m3)
     implementation(libs.androidsvg)
     implementation(libs.juniversalchardet)
+    implementation(libs.zxing.core)
     testImplementation(libs.junit)
     testDebugImplementation(platform(libs.androidx.compose.bom))
     testDebugImplementation(libs.androidx.compose.ui.test.junit4)

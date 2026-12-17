@@ -87,6 +87,18 @@ internal class ConnectionLifecycleCoordinator<T> {
     @Synchronized
     fun current(): Target<T>? = desired?.let(::target)
 
+    /**
+     * Replace the stored target value without invalidating the running operation.
+     *
+     * Used when the Host refreshes a credential that belongs to the same connection intent: the
+     * target revision and run epoch stay put, so the currently connected generation keeps owning
+     * the lifecycle while later retries read the updated credential.
+     */
+    @Synchronized
+    fun update(transform: (T) -> T) {
+        desired = desired?.let(transform)
+    }
+
     @Synchronized
     fun mayRun(): Boolean = mayRunLocked() && !authorizationPaused
 

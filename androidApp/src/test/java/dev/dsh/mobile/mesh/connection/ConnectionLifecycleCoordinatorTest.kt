@@ -1,5 +1,6 @@
 package dev.dsh.mobile.mesh.connection
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -91,6 +92,16 @@ class ConnectionLifecycleCoordinatorTest {
         assertFalse(coordinator.accepts(failed.token))
         assertTrue(coordinator.accepts(retry!!.token))
         assertTrue(retry.value == "A")
+    }
+
+    @Test
+    fun `updating the credential keeps the current target valid`() {
+        val coordinator = foregroundCoordinator()
+        val active = coordinator.request("old-token")
+        coordinator.update { if (it == "old-token") "new-token" else it }
+        assertTrue(coordinator.accepts(active.token))
+        assertEquals("new-token", coordinator.current()!!.value)
+        assertEquals("new-token", coordinator.retryToken()!!.value)
     }
 
     private fun foregroundCoordinator() = ConnectionLifecycleCoordinator<String>().apply { foreground() }

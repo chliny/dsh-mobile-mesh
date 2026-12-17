@@ -24,12 +24,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -53,6 +56,25 @@ import org.robolectric.shadows.ShadowNetworkInfo
 @Config(application = Application::class, sdk = [35])
 class ConnectionManagerBackgroundRecoveryTest {
     @get:Rule val files = TemporaryFolder()
+
+    @Test
+    fun `connecting refreshes the stored launch token from the Host login link`() = runBlocking {
+        lateinit var hostsStore: HostsStore
+        withConnectedHarness(
+            onHostsReady = { hostsStore = it },
+            onHarnessStarted = { harness, port ->
+                harness.remote("remoteConnection", "loginUrl", emptySet()) {
+                    JsonPrimitive("http://127.0.0.1:$port/?token=fresh-token")
+                }
+                hostsStore.upsertHost(
+                    HostConfig("mock", "mock", "127.0.0.1", port, launchToken = "stale-token"),
+                )
+            },
+        ) { manager, _, _, _, _ ->
+            await { manager.state.value.host?.launchToken == "fresh-token" }
+            assertEquals("fresh-token", hostsStore.hosts.first().single().launchToken)
+        }
+    }
 
     @Test
     fun `retained connection restores a replaced generation before returning to foreground`() = runBlocking {
@@ -408,6 +430,8 @@ class ConnectionManagerBackgroundRecoveryTest {
         onProbe: suspend (Int) -> Unit = {},
         networkId: Int = ConnectivityManager.TYPE_WIFI,
         onStoreReady: (DataStore<Preferences>) -> Unit = {},
+        onHostsReady: (HostsStore) -> Unit = {},
+        onHarnessStarted: suspend (MockHarness, Int) -> Unit = { _, _ -> },
         onBeforeClose: () -> Unit = {},
         meshTransport: MeshTransport? = null,
         relayAttempt: ((Int) -> MeshRelay)? = null,
@@ -435,6 +459,7 @@ class ConnectionManagerBackgroundRecoveryTest {
         val hosts = HostsStore(prefs, context)
         hosts.setSetting { it.copy(keepConnectedInBackground = true) }
         onStoreReady(prefs)
+        onHostsReady(hosts)
         val http = OkHttpClient()
         val sessions = HarnessSessionStore(prefs, http)
         val clientFactory = HarnessClientFactory(http, sessions)
@@ -454,6 +479,7 @@ class ConnectionManagerBackgroundRecoveryTest {
             JsonNull
         }
         val port = harness.start()
+        onHarnessStarted(harness, port)
         relayAttempt?.let { attempt ->
             val matchConfig = HostConfig("mock", "mock", "127.0.0.1", port, meshTransport = meshTransport)
             Mockito.doAnswer { attempt(port) }.`when`(zeroTier)

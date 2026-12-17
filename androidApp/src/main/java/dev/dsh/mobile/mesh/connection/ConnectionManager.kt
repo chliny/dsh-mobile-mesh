@@ -18,6 +18,8 @@ import dev.dsh.mobile.mesh.core.wire.LoopConfig
 import dev.dsh.mobile.mesh.core.wire.GenerationFailure
 import dev.dsh.mobile.mesh.core.wire.HandshakeStep
 import dev.dsh.mobile.mesh.core.wire.LoopSinks
+import dev.dsh.mobile.mesh.core.wire.HarnessSession
+import dev.dsh.mobile.mesh.core.wire.remoteConnectionLoginUrl
 import dev.dsh.mobile.mesh.ui.screens.connect.ConnectFailure
 import dev.dsh.mobile.mesh.ui.shouldRearmConnectionRecoveryOverlay
 import dev.dsh.mobile.mesh.core.wire.HostGeneration
@@ -347,6 +349,9 @@ class ConnectionManager @Inject constructor(
     /** Serializes silent exchanges so a foreground refresh and a recovery repair cannot race. */
     private val sessionRenewalMutex = Mutex()
     @Volatile private var sessionRefreshJob: Job? = null
+    /** Serializes token-link reads from connection publication and the Web-page entry. */
+    private val launchTokenRefreshMutex = Mutex()
+    @Volatile private var launchTokenRefreshJob: Job? = null
     /** Host whose stored launch token the last proactive exchange refused; retrying it is pointless. */
     @Volatile private var sessionRefreshBlockedHostId: String? = null
     private val _sessionTokenStale = MutableStateFlow(false)
@@ -542,6 +547,7 @@ class ConnectionManager @Inject constructor(
             restoreTerminalCapability()
             lastPublishedGeneration = generation
             connectedGenerations.tryEmit(generation)
+            scheduleLaunchTokenRefresh()
             lastMuxCarrierFailure = null
             maybeStartService()
             trace("generation-published", "host=${host?.id} clientId=${generation.clientId} foreground=$appInForeground")
@@ -710,6 +716,74 @@ class ConnectionManager @Inject constructor(
     /** Effective origin for pairing while the active mesh/SSH relay is alive. */
     fun pairingBaseUrl(config: HostConfig): String =
         activeBaseUrl.takeIf { activeHost?.id == config.id } ?: config.baseUrl
+
+    /**
+     * Read the Host's advertised token login link and keep the stored launch token current.
+     *
+     * The process launch token rotates on every Host restart, while this app's browser session
+     * cookie survives it. Reading `remoteConnection/loginUrl` over the authenticated connection
+     * therefore replaces a stale stored token before it is needed for a session renewal or a
+     * Web-page load. When the Host does not compose the Remote connection plugin the call reports
+     * a missing route; that is not an error and leaves the stored token untouched.
+     *
+     * @returns the token carried by the login link, or null when the link is unavailable.
+     */
+    suspend fun refreshLaunchTokenFromHost(): String? {
+        val api = connectedApi ?: return null
+        val host = activeHost ?: return null
+        val result = launchTokenRefreshMutex.withLock { api.remoteConnectionLoginUrl() }
+        if (result is RpcResult.Err) {
+            if (!missingUnaryRemoteEndpoint(result.error, "remoteConnection/loginUrl")) {
+                Log.w("ConnectionManager", "Could not read the Host login link: ${result.error.code}")
+            }
+            return null
+        }
+        val url = (result as RpcResult.Ok).value
+        val token = HarnessSession.tokenFrom(url)?.takeIf { it.isNotBlank() } ?: return null
+        adoptLaunchToken(host.id, token)
+        return token
+    }
+
+    private fun scheduleLaunchTokenRefresh() {
+        if (connectedApi == null) return
+        launchTokenRefreshJob?.cancel()
+        launchTokenRefreshJob = scope.launch {
+            try {
+                refreshLaunchTokenFromHost()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                Log.w("ConnectionManager", "Could not refresh the stored launch token", error)
+            }
+        }
+    }
+
+    private suspend fun adoptLaunchToken(hostId: String, token: String) {
+        if (activeHost?.id != hostId) return
+        try {
+            hostsStore.saveLaunchToken(hostId, token)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Log.w("ConnectionManager", "Could not persist the refreshed launch token", error)
+        }
+        synchronized(lifecycleTransitionLock) {
+            val host = activeHost
+            if (host?.id != hostId) return
+            if (host.launchToken != token) {
+                activeHost = host.copy(launchToken = token)
+                val latest = _state.value
+                if (latest.host?.id == hostId) {
+                    _state.value = latest.copy(host = latest.host.copy(launchToken = token))
+                }
+            }
+            sessionRefreshBlockedHostId = null
+            markSessionTokenStale(false)
+        }
+        lifecycle.update { intent ->
+            if (intent.host.id == hostId) intent.copy(host = intent.host.copy(launchToken = token)) else intent
+        }
+    }
 
     private fun markSessionTokenStale(stale: Boolean) {
         if (_sessionTokenStale.value != stale) _sessionTokenStale.value = stale
@@ -2395,6 +2469,7 @@ class ConnectionManager @Inject constructor(
                     )
                     return@launch
                 }
+                if (reachedHost) scheduleLaunchTokenRefresh()
                 val probeElapsedMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - probeStartedAt)
                 trace(
                     "probe-result",
