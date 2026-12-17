@@ -90,9 +90,10 @@ class MeshTransportManager @Inject constructor(
     /**
      * Android replaced its default network.
      *
-     * The userspace node outlives a background suspension, so the direct paths it learned on the
-     * previous underlay are still cached and preferred until ZeroTier expires them minutes later.
-     * The next retained-node dial resets them instead of black-holing TCP SYNs into that network.
+     * The userspace node outlives a background suspension, so the paths it learned on the previous
+     * underlay are still cached and preferred until ZeroTier expires them minutes later. The next
+     * retained-node dial resets them instead of black-holing TCP SYNs into that network; root paths
+     * are included because a self-hosted planet can itself be the dialed host.
      */
     fun noteDefaultNetworkChanged() {
         zeroTier.noteDefaultNetworkChanged()

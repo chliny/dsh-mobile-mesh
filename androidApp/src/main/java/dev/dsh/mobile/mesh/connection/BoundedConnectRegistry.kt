@@ -88,9 +88,10 @@ internal fun zeroTierPatientRecovery(consecutiveNotReady: Int): Boolean =
 // Wi-Fi network to another therefore keeps dialing the previous underlay: every TCP SYN is
 // black-holed until that path finally expires, which a device trace showed as ~2m45s of full-budget
 // dial timeouts. The core already knows how to invalidate such paths (SelfAwareness does it when a
-// trusted peer reports a changed external address), so a retained node resets its leaf paths before
-// its next dial. One reset per recovery run keeps a genuine host outage from churning paths every
-// attempt, and root paths are never reset so the relay fallback always survives.
+// trusted peer reports a changed external address), so a retained node resets all cached peer paths
+// before its next dial. Root/moon paths are included: they were learned on the retired underlay too,
+// and a self-hosted planet can itself be the dialed host. One reset per recovery run keeps a genuine
+// host outage from churning paths every attempt.
 internal fun zeroTierShouldResetPeerPaths(
     defaultNetworkChanged: Boolean,
     consecutiveNotReady: Int,

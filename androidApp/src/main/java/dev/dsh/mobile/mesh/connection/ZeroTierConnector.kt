@@ -354,20 +354,21 @@ class ZeroTierConnector @Inject constructor(
     }
 
     /**
-     * Drop the retained node's cached direct paths to leaf peers before this dial.
+     * Drop the retained node's cached peer paths before this dial.
      *
      * ZeroTier only expires a path four ping periods after it stops carrying traffic, and keeps
      * preferring it while it appears alive, so a Wi-Fi/cellular handover otherwise leaves every TCP
      * SYN black-holed for minutes on the network the handset just left. The core reset sends one
-     * ECHO per leaf path and stops using it until it speaks again, which restores relay
-     * reachability at once; direct paths are re-learned in the background. Root paths (relay
-     * backbone) are never touched, so a working connection keeps its fallback.
+     * ECHO per cached path and stops using it until it speaks again, which restores reachability
+     * at once; paths are re-learned in the background. Root/moon paths are reset too because they
+     * were learned on the retired underlay as well and a self-hosted planet can be the dialed host;
+     * a root left without paths immediately re-contacts its stable endpoints.
      */
     private fun resetStalePeerPathsIfNeeded(notReadyStreak: Int) {
         val networkChanged = defaultNetworkChanged.getAndSet(false)
         if (!zeroTierShouldResetPeerPaths(networkChanged, notReadyStreak, peerPathsResetForRun.get())) return
         if (!peerPathsResetForRun.compareAndSet(false, true)) return
-        // Non-negative: leaf peers whose paths were reset. Negative: ZTS error code.
+        // Non-negative: peers whose paths were reset. Negative: ZTS error code.
         val result = runCatching { ZeroTierNative.zts_core_reset_paths() }
             .fold({ "peers=$it" }, { "error=${it.javaClass.simpleName}" })
         Log.d(TAG, "reset-stale-paths networkChanged=$networkChanged streak=$notReadyStreak $result")
