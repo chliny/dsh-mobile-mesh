@@ -821,6 +821,8 @@ class SessionStore @Inject constructor(
 
     // ------------------------------------------------------------------ internal state (guarded by `lock`)
     private val sessionRows = LinkedHashMap<String, SessionRow>()
+    /** Sessions proven non-blank by a live running turn; an older list snapshot must not hide them. */
+    private val nonBlankSessions = HashSet<String>()
     private val runningBySession = HashMap<String, Boolean>()
     /** Status events received while session/list is in flight must outrank its older response. */
     private val statusRevisionBySession = HashMap<String, Long>()
@@ -1103,6 +1105,7 @@ class SessionStore @Inject constructor(
         synchronized(lock) {
             connectionHostId = hostId
             sessionRows.clear()
+            nonBlankSessions.clear()
             runningBySession.clear()
             statusRevisionBySession.clear()
             statusRevision = 0L
@@ -1662,6 +1665,14 @@ class SessionStore @Inject constructor(
                             mergeProjectionLocked(change.key, frame.seq, change.value)
                         }
                         publishControlProjectionsLocked(frame.sessionId)
+                    } else {
+                        frame.changes.forEach { change ->
+                            if (change.key == "title") {
+                                (change.value as? JsonPrimitive)?.contentOrNull?.let { title ->
+                                    setTitle(frame.sessionId, title)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2226,17 +2237,19 @@ class SessionStore @Inject constructor(
         (item.projections?.values?.get("agentPreset") as? JsonPrimitive)?.contentOrNull ?: item.agentPreset
 
     private fun onSessionAdded(item: SessionSummary) {
-        synchronized(lock) {
+        val blank = synchronized(lock) {
             val existing = sessionRows[item.sessionId]
             sessionRemovedRevisionBySession.remove(item.sessionId)
             sessionAddedRevisionBySession[item.sessionId] = ++sessionMembershipRevision
+            val rowBlank = item.sessionId !in nonBlankSessions && (existing?.blank ?: true) && item.blank
+            if (!rowBlank) nonBlankSessions.add(item.sessionId)
             val title = titleBySession[item.sessionId] ?: extractTitle(item.projections)?.also {
                 titleBySession[item.sessionId] = it
                 titleRevisionBySession[item.sessionId] = ++titleRevision
             }
             val row = existing?.copy(
                 title = title ?: existing.title,
-                blank = item.blank,
+                blank = rowBlank,
                 parentSessionId = item.parentSessionId,
                 origin = item.origin,
                 cwd = item.cwd,
@@ -2249,7 +2262,7 @@ class SessionStore @Inject constructor(
                 sessionId = item.sessionId,
                 title = title,
                 running = runningBySession[item.sessionId] ?: item.running,
-                blank = item.blank,
+                blank = rowBlank,
                 parentSessionId = item.parentSessionId,
                 origin = item.origin,
                 cwd = item.cwd,
@@ -2272,8 +2285,9 @@ class SessionStore @Inject constructor(
                 sessionRows[item.sessionId] = row
             }
             emitSessionsLocked()
+            rowBlank
         }
-        if (!item.blank && _newSessionDraftScopes.value.containsKey(item.sessionId)) {
+        if (!blank && _newSessionDraftScopes.value.containsKey(item.sessionId)) {
             _newSessionDraftScopes.update { it - item.sessionId }
         }
     }
@@ -2283,6 +2297,7 @@ class SessionStore @Inject constructor(
             pendingPromptBySession.remove(sessionId)
             pendingQueueSubmissionBySession.remove(sessionId)
             sessionRows.remove(sessionId)
+            nonBlankSessions.remove(sessionId)
             sessionAddedRevisionBySession.remove(sessionId)
             sessionRemovedRevisionBySession[sessionId] = ++sessionMembershipRevision
             titleBySession.remove(sessionId)
@@ -2304,9 +2319,17 @@ class SessionStore @Inject constructor(
             runningBySession[sessionId] = running
             statusRevisionBySession[sessionId] = ++statusRevision
             if (!running) turnStartedAtBySession.remove(sessionId)
-            sessionRows[sessionId]?.let { if (it.running != running) sessionRows[sessionId] = it.copy(running = running) }
+            if (running) nonBlankSessions.add(sessionId)
+            sessionRows[sessionId]?.let { row ->
+                val next = row.copy(running = running, blank = row.blank && !running)
+                if (next != row) sessionRows[sessionId] = next
+            }
+            if (running && sessionId == currentId) currentBlank = false
             if (sessionId == currentId) rebuildCurrentLocked()
             emitSessionsLocked()
+        }
+        if (running && _newSessionDraftScopes.value.containsKey(sessionId)) {
+            _newSessionDraftScopes.update { it - sessionId }
         }
         if (shouldClearPendingInteractionFromSessionState(running)) {
             clearPendingInteraction(sessionId)
@@ -2369,6 +2392,7 @@ class SessionStore @Inject constructor(
 
     private fun setBlank(sessionId: String, blank: Boolean) {
         synchronized(lock) {
+            if (!blank) nonBlankSessions.add(sessionId)
             sessionRows[sessionId]?.let { if (it.blank != blank) sessionRows[sessionId] = it.copy(blank = blank) }
             if (sessionId == currentId) currentBlank = blank
             emitSessionsLocked()
@@ -2708,7 +2732,7 @@ class SessionStore @Inject constructor(
                             sessionId = item.sessionId,
                             title = title,
                             running = running,
-                            blank = item.blank,
+                            blank = item.blank && item.sessionId !in nonBlankSessions,
                             parentSessionId = item.parentSessionId,
                             origin = item.origin,
                             cwd = item.cwd,
