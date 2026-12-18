@@ -25,6 +25,25 @@ class MainScreenTest {
     }
 
     @Test
+    fun `previews opened from previews keep their return chain across route restore`() {
+        val files = MainPage.Files(path = "src", rootTitle = "src", rootPath = ".")
+        val nested = MainPage.Preview(
+            "C.kt", "C.kt",
+            MainPage.Preview(
+                "B.kt", "B.kt",
+                MainPage.Preview("A.kt", "A.kt", files, line = 12),
+                line = 3,
+            ),
+        )
+        assertEquals(nested, nested.toRoute().toPage())
+        val fromChat = MainPage.Preview(
+            "B.kt", "B.kt",
+            MainPage.Preview("A.kt", "A.kt", MainPage.Chat),
+        )
+        assertEquals(fromChat, fromChat.toRoute().toPage())
+    }
+
+    @Test
     fun `invalid preview paths are rejected`() {
         assertNull(safePreviewPath("", "/home/me/project"))
         assertNull(safePreviewPath(".", "/home/me/project"))

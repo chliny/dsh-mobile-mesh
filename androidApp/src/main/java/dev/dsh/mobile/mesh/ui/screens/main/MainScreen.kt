@@ -83,7 +83,8 @@ internal fun sessionFileScope(
     return SessionFileScope(sessionId, workingDirectory)
 }
 
-private sealed interface MainPage {
+/** The in-shell destinations the session page can push; restored through [MainPageRoute]. */
+internal sealed interface MainPage {
     data object Chat : MainPage
     data object Terminal : MainPage
     data object Details : MainPage
@@ -112,6 +113,13 @@ private sealed interface MainPage {
     ) : MainPage
 }
 
+/** One preview returned to before the chat/files origin when a nested preview backs out. */
+internal data class PreviewReturnStep(
+    val path: String,
+    val title: String,
+    val line: Int? = null,
+) : java.io.Serializable
+
 internal data class MainPageRoute(
     val kind: String = "chat",
     val path: String = "",
@@ -136,16 +144,32 @@ internal data class MainPageRoute(
     val forgeHeadSha: String? = null,
     val forgeReturnKind: String = "",
     val forgeReturnUrl: String? = null,
+    /** Previews returned to before the chat/files origin, nearest first. */
+    val returnPreviews: List<PreviewReturnStep> = emptyList(),
 ) : java.io.Serializable
 
-private fun MainPage.toRoute(): MainPageRoute = when (this) {
+internal fun MainPage.toRoute(): MainPageRoute = when (this) {
     MainPage.Chat -> MainPageRoute()
     MainPage.Terminal -> MainPageRoute("terminal")
     MainPage.Details -> MainPageRoute("details")
     is MainPage.Files -> MainPageRoute("files", path, rootTitle.orEmpty(), rootTitle = rootTitle, rootPath = rootPath)
     is MainPage.Preview -> {
-        val files = returnPage as? MainPage.Files
-        MainPageRoute("preview", path, title, if (files == null) "chat" else "files", files?.path ?: ".", files?.rootTitle, files?.rootPath ?: ".", line = line)
+        val previews = ArrayList<PreviewReturnStep>()
+        var origin: MainPage = returnPage
+        while (origin is MainPage.Preview) {
+            previews += PreviewReturnStep(origin.path, origin.title, origin.line)
+            origin = origin.returnPage
+        }
+        val files = origin as? MainPage.Files
+        MainPageRoute(
+            "preview", path, title,
+            returnKind = if (files == null) "chat" else "files",
+            returnPath = files?.path ?: ".",
+            rootTitle = files?.rootTitle,
+            rootPath = files?.rootPath ?: ".",
+            line = line,
+            returnPreviews = previews,
+        )
     }
     is MainPage.Diff -> MainPageRoute("diff", path, title, seq = seq, index = index, added = added, deleted = deleted)
     MainPage.ForgeChanges -> MainPageRoute("forge_changes")
@@ -172,16 +196,21 @@ internal fun MainPageRoute.restoredKind(): String = when (kind) {
     else -> "chat"
 }
 
-private fun MainPageRoute.toPage(): MainPage = when (restoredKind()) {
+internal fun MainPageRoute.toPage(): MainPage = when (restoredKind()) {
     "terminal" -> MainPage.Terminal
     "details" -> MainPage.Details
     "files" -> MainPage.Files(path, rootTitle, rootPath)
-    "preview" -> MainPage.Preview(
-        path,
-        title,
-        if (returnKind == "files") MainPage.Files(returnPath, rootTitle, rootPath) else MainPage.Chat,
-        line,
-    )
+    "preview" -> {
+        var returnPage: MainPage = if (returnKind == "files") {
+            MainPage.Files(returnPath, rootTitle, rootPath)
+        } else {
+            MainPage.Chat
+        }
+        for (step in returnPreviews.asReversed()) {
+            returnPage = MainPage.Preview(step.path, step.title, returnPage, step.line)
+        }
+        MainPage.Preview(path, title, returnPage, line)
+    }
     "diff" -> MainPage.Diff(seq, index, path, title, added, deleted)
     "forge_changes" -> MainPage.ForgeChanges
     "forge_change" -> MainPage.ForgeChangeRequest(forgeUrl ?: path)
@@ -224,6 +253,9 @@ internal fun MainScreen(
 ) {
     var savedPageRoute by rememberSaveable { mutableStateOf(MainPageRoute()) }
     var page by remember(savedPageRoute) { mutableStateOf(savedPageRoute.toPage()) }
+    // The active chat tab is the page's own view state: it has to survive pushing another page
+    // from the app bar, so Back returns to the tab the page was opened from.
+    var chatTab by rememberSaveable { mutableStateOf(ChatTab.Chat) }
 
     var subagentParentSessionId by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -509,6 +541,8 @@ internal fun MainScreen(
                 connectionPhase = connectionPhase,
                 reconnectAttempt = reconnectAttempt,
                 onReconnect = onReconnect,
+                tab = chatTab,
+                onTabChange = { chatTab = it },
                 onOpenSubagent = { childId ->
                     val parentId = sessionId
                     if (parentId != null) {
