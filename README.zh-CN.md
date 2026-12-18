@@ -47,6 +47,8 @@ Host 启用可选的 `client-ui-exec-host` bundle 时，app 可为新会话的�
 
 插件管理页还会列出官方连接器，并在 Host 启用实验性的 Connectors 插件时管理自定义 MCP 服务器、从其他工具导入配置并显示连接器账号；授权页通过同样的 Host Web 代理在 app 内打开，Host 未提供这些服务时相关入口会隐藏。
 
+Host 启用官方 `@deepseek-ai/dsh-timeline` 插件后，app 读取其 `timeline` 会话投影：在「对话 / 轨迹」旁显示「时间线」入口，并在输入框上方悬浮显示当前任务树的分段进度条；Host 未发布该投影时两者都会隐藏。
+
 App 设置中的「远程连接」与 Host 的 `remoteConnection` 插件同步：提供带 token 的访问地址与复制链接、二维码登录、配对申请审批和设备管理；未组合该插件的旧 Host 会显示为不可用。App 在连接成功时和打开内置 Web 页面前调用 `remoteConnection/loginUrl` 刷新保存的进程启动 token，使 Web 页始终使用当前 token 打开；旧 Host 没有该路由时继续使用已保存的 token。App 自身的连接登录支持启动 token、经已登录设备批准的配对码，以及扫描登录二维码。
 
 ## 参考

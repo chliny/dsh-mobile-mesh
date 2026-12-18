@@ -46,6 +46,8 @@ L’app peut choisir un hôte d’exécution enregistré pour les appels d’out
 
 Le gestionnaire de plugins liste aussi les connecteurs officiels et, lorsque le Host active le paquet expérimental Connectors, gère les serveurs MCP personnalisés, les importe depuis d’autres outils et affiche les comptes des connecteurs ; les pages d’autorisation s’ouvrent dans l’app via le même proxy Web du Host, et les entrées sont masquées lorsque le Host ne fournit pas ces services.
 
+Lorsque le Host active le plugin officiel `@deepseek-ai/dsh-timeline`, l’app lit sa projection de session `timeline` : une entrée « Chronologie » apparaît à côté de « Discussion » et « Trajectoire », et la barre de progression segmentée de l’arbre des tâches actif flotte au-dessus du champ de saisie. Les deux restent masqués tant que le Host ne publie pas cette projection.
+
 Les paramètres incluent Connexion à distance lorsque l’hôte compose le greffon `remoteConnection` : l’application reprend l’adresse d’accès avec son lien de connexion contenant le jeton, la connexion par code QR, les approbations d’association et la gestion des appareils ; un hôte sans le greffon affiche la fonction comme indisponible. À la connexion et avant d’ouvrir la page Web intégrée, l’application lit `remoteConnection/loginUrl` pour actualiser le jeton de lancement enregistré, afin que la page Web s’ouvre toujours avec le jeton actuel ; les hôtes plus anciens continuent d’utiliser le jeton enregistré. La connexion de l’application elle-même peut s’effectuer avec le jeton de lancement, un code d’association approuvé par le propriétaire ou un code QR de connexion scanné.
 
 ## Références

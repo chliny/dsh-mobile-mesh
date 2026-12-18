@@ -32,8 +32,11 @@ import dev.dsh.mobile.mesh.R
 import dev.dsh.mobile.mesh.ui.components.FeatherIcons
 import dev.dsh.mobile.mesh.ui.theme.DsSpacing
 
-/** The two views of a session the harness offers. */
-internal enum class ChatTab { Chat, Trajectory }
+/**
+ * The session views the harness offers: the conversation, the trajectory ledger, and the
+ * Timeline plugin's task tree when that plugin is enabled.
+ */
+internal enum class ChatTab { Chat, Trajectory, Timeline }
 
 /**
  * The session chrome: a title row plus the Chat / Trajectory switch.
@@ -56,6 +59,7 @@ internal fun ChatTopBar(
     detailsOpen: Boolean,
     tab: ChatTab,
     trajectoryAvailable: Boolean = true,
+    timelineAvailable: Boolean = false,
     changesAvailable: Boolean = false,
     onOpenDrawer: () -> Unit,
     onOpenPresets: () -> Unit,
@@ -130,10 +134,11 @@ internal fun ChatTopBar(
             }
         }
 
-        if (trajectoryAvailable || subagentCount > 0 || jobCount > 0) {
+        if (trajectoryAvailable || timelineAvailable || subagentCount > 0 || jobCount > 0) {
             ChatTabRow(
                 tab = tab,
                 trajectoryAvailable = trajectoryAvailable,
+                timelineAvailable = timelineAvailable,
                 subagentCount = subagentCount,
                 jobCount = jobCount,
                 onTabChange = onTabChange,
@@ -159,16 +164,18 @@ private fun AgentLabel(label: String?, onClick: () -> Unit) {
 }
 
 /**
- * The tab strip, as two Material filter chips plus the two counters.
+ * The tab strip, as Material filter chips plus the two counters.
  *
- * Which tab is live is load-bearing, not decoration: the two views render a user message completely
+ * Which tab is live is load-bearing, not decoration: the views render a user message completely
  * differently — a right-aligned bubble in Chat, a `> line` of caption text in the Trajectory ledger —
- * so a reader who cannot tell at a glance concludes the chat itself is broken.
+ * so a reader who cannot tell at a glance concludes the chat itself is broken. The Timeline chip
+ * appears only while the Host's timeline plugin publishes its projection beside the same row.
  */
 @Composable
 private fun ChatTabRow(
     tab: ChatTab,
     trajectoryAvailable: Boolean,
+    timelineAvailable: Boolean,
     subagentCount: Int,
     jobCount: Int,
     onTabChange: (ChatTab) -> Unit,
@@ -182,19 +189,29 @@ private fun ChatTabRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.small),
     ) {
-        if (trajectoryAvailable) {
+        if (trajectoryAvailable || timelineAvailable) {
             // Material filter chips, not a bespoke segmented track: 32dp is the compact Material
             // control that still reads as a switch (the selected chip carries the check).
+            // When the code-work view is off, Chat remains reachable while only Timeline shows.
             FilterChip(
                 selected = tab == ChatTab.Chat,
                 onClick = { onTabChange(ChatTab.Chat) },
                 label = { Text(stringResource(R.string.chat_tab)) },
             )
-            FilterChip(
-                selected = tab == ChatTab.Trajectory,
-                onClick = { onTabChange(ChatTab.Trajectory) },
-                label = { Text(stringResource(R.string.trajectory_title)) },
-            )
+            if (trajectoryAvailable) {
+                FilterChip(
+                    selected = tab == ChatTab.Trajectory,
+                    onClick = { onTabChange(ChatTab.Trajectory) },
+                    label = { Text(stringResource(R.string.trajectory_title)) },
+                )
+            }
+            if (timelineAvailable) {
+                FilterChip(
+                    selected = tab == ChatTab.Timeline,
+                    onClick = { onTabChange(ChatTab.Timeline) },
+                    label = { Text(stringResource(R.string.timeline_title)) },
+                )
+            }
         }
         if (subagentCount > 0) {
             AssistChip(

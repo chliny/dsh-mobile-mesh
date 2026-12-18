@@ -107,6 +107,8 @@ The app can choose a registered execution host for a new Session's tool calls wh
 
 The plugin manager also lists the official connectors and, when the Host enables the experimental Connectors bundle, manages custom MCP servers, imports them from other tools, and shows connector accounts; authorization pages open in the app through the same Host Web proxy, and entries are hidden when the Host does not provide those services.
 
+When the Host enables the official `@deepseek-ai/dsh-timeline` plugin, the app reads its `timeline` session projection: a Timeline entry appears beside Chat and Trajectory, and the active task tree's segmented progress bar floats above the composer. Both stay hidden while the Host does not publish that projection.
+
 Settings includes Remote connection when the Host composes the `remoteConnection` plugin: the app mirrors the access address with its token-bearing login link, QR login, pairing approvals, and device management; a Host without the plugin reports the feature as unavailable. On connection and before opening the in-app Web page, the app reads `remoteConnection/loginUrl` to refresh the saved process launch token, so Web opens always use the current token; older Hosts keep using the saved token. The app's own connection can sign in with the launch token, an owner-approved pairing code, or a scanned login QR code.
 
 ## Project structure

@@ -46,6 +46,8 @@ La app puede elegir un host de ejecución registrado para las llamadas de herram
 
 El gestor de plugins también lista los conectores oficiales y, cuando el Host activa el paquete experimental Connectors, gestiona servidores MCP personalizados, los importa de otras herramientas y muestra las cuentas de los conectores; las páginas de autorización se abren dentro de la app mediante el mismo proxy Web del Host, y las entradas se ocultan cuando el Host no ofrece esos servicios.
 
+Cuando el Host activa el plugin oficial `@deepseek-ai/dsh-timeline`, la app lee su proyección de sesión `timeline`: aparece una entrada «Línea de tiempo» junto a «Chat» y «Trayectoria», y la barra de progreso segmentada del árbol de tareas activo flota sobre el cuadro de entrada. Ambas permanecen ocultas mientras el Host no publique esa proyección.
+
 Los ajustes incluyen Conexión remota cuando el Host compone el plugin `remoteConnection`: la app replica la dirección de acceso con su enlace de inicio de sesión con token, el inicio de sesión con QR, las aprobaciones de vinculación y la gestión de dispositivos; un Host sin el plugin muestra la función como no disponible. Al conectar y antes de abrir la página Web integrada, la app lee `remoteConnection/loginUrl` para actualizar el token de inicio guardado, de modo que la Web siempre se abre con el token actual; los Hosts antiguos siguen usando el token guardado. La propia conexión de la app puede iniciar sesión con el token de inicio, un código de vinculación aprobado por el propietario o un código QR de inicio de sesión escaneado.
 
 ## Referencias

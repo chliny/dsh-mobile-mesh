@@ -266,10 +266,19 @@ internal fun ChatScreen(
         null
     }
     var mode by rememberSaveable(currentSessionId) { mutableStateOf("queue") }
+    // The Host registers the `timeline` projection only while the Timeline plugin is enabled, so
+    // the key's presence is the capability signal; decode once per projection value.
+    val timelineProjection = visibleConversation?.projections?.get("timeline")
+    val timelineAvailable = timelineProjection != null
+    val timelineView = remember(timelineProjection) { parseTimelineView(timelineProjection) }
     var tab by rememberSaveable { mutableStateOf(ChatTab.Chat) }
-    val visibleTab = if (transcriptPresentation.codeWorkViewEnabled) tab else ChatTab.Chat
+    val visibleTab = when {
+        tab == ChatTab.Timeline -> if (timelineAvailable) ChatTab.Timeline else ChatTab.Chat
+        tab == ChatTab.Trajectory -> if (transcriptPresentation.codeWorkViewEnabled) ChatTab.Trajectory else ChatTab.Chat
+        else -> ChatTab.Chat
+    }
     LaunchedEffect(transcriptPresentation.codeWorkViewEnabled) {
-        if (!transcriptPresentation.codeWorkViewEnabled) tab = ChatTab.Chat
+        if (!transcriptPresentation.codeWorkViewEnabled && tab == ChatTab.Trajectory) tab = ChatTab.Chat
     }
     val attachmentsBySession = remember { mutableStateMapOf<String, List<PendingAttachment>>() }
     // A restored file chip can only cite a receipt minted in its own blank session. When the Host
@@ -344,6 +353,7 @@ internal fun ChatScreen(
     // because this page leaves composition while the session list or file browser is open.
     val chatListState = transcriptListStates.forSession(currentSessionId)
     val trajectoryListState = rememberLazyListState()
+    val timelineListState = rememberLazyListState()
     // Every expanded row on this surface reads and writes through here, so opening the full diff of
     // a changed file — which unmounts this whole screen — cannot leave the transcript collapsed.
     val disclosureScope = DisclosureScope(disclosures, currentSessionId)
@@ -659,6 +669,7 @@ internal fun ChatScreen(
                 detailsOpen = detailsOpen,
                 tab = visibleTab,
                 trajectoryAvailable = transcriptPresentation.codeWorkViewEnabled,
+                timelineAvailable = timelineAvailable,
                 changesAvailable = changesAvailable,
                 onOpenDrawer = onOpenDrawer,
                 onOpenPresets = {
@@ -767,6 +778,10 @@ internal fun ChatScreen(
                         listState = trajectoryListState,
                         disclosureScope = disclosureScope,
                     )
+                    ChatTab.Timeline -> TimelineTab(
+                        view = timelineView,
+                        listState = timelineListState,
+                    )
                 }
             }
 
@@ -777,12 +792,24 @@ internal fun ChatScreen(
                 val goalProjection = conv.projections["goal"]
                 val todos = remember(todoProjection) { parseTodos(todoProjection) }
                 val goal = remember(goalProjection) { parseGoal(goalProjection) }
+                val timelineTree = remember(timelineView) {
+                    timelineView?.let { view -> view.trees.firstOrNull { it.id == view.activeTreeId } }
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
+                    timelineTree?.let { tree ->
+                        TimelineDock(
+                            tree = tree,
+                            showingTimeline = visibleTab == ChatTab.Timeline,
+                            onToggle = {
+                                tab = if (visibleTab == ChatTab.Timeline) ChatTab.Chat else ChatTab.Timeline
+                            },
+                        )
+                    }
                     todos?.let { TodoDock(it, DisclosureKeys.dock("todo"), disclosureScope) }
                     goal?.let { GoalBar(it, store) }
                     QueueDock(
