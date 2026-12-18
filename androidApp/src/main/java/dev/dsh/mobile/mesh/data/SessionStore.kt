@@ -17,6 +17,7 @@ import dev.dsh.mobile.mesh.core.session.QueueItem
 import dev.dsh.mobile.mesh.core.session.SessionEventEnvelope
 import dev.dsh.mobile.mesh.core.wire.DshApiClient
 import dev.dsh.mobile.mesh.core.wire.RpcResult
+import dev.dsh.mobile.mesh.core.wire.RemoteStreamException
 import dev.dsh.mobile.mesh.core.wire.decodeFromJsonElement
 import dev.dsh.mobile.mesh.core.wire.dto.APPROVAL_REQUEST_EVENT
 import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetListValue
@@ -27,6 +28,10 @@ import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionIntent
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionItem
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionRequestEvent
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionWait
+import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionConnectProgress
+import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionHost
+import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionListing
+import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionSelection
 import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionTimeoutEvent
 import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionsProjectionView
 import dev.dsh.mobile.mesh.core.wire.dto.CUSTOM_PRESET
@@ -313,6 +318,33 @@ data class PendingApproval(
 )
 
 /** A pending ask_user_question batch (a plan review rides the same channel via its intent). */
+/** The open Session's execution hosts and committed selection, as the Host last described them. */
+data class ExecHostOptionView(
+    val sessionId: String,
+    val hosts: List<ExecHostOptionHost>,
+    val selection: ExecHostOptionSelection?,
+)
+
+/**
+ * One connection attempt to an execution host. [active] is false once the stream ended; a
+ * failure stays readable (with the log collected so far) until the dialog is dismissed.
+ */
+data class ExecHostConnectionProgress(
+    val sessionId: String,
+    val handle: String,
+    val displayName: String,
+    val stage: String? = null,
+    val lines: List<String> = emptyList(),
+    val failure: ExecHostFailure? = null,
+    val active: Boolean = true,
+)
+
+/** Outcome of one directory read on an execution host, for the browser dialog. */
+sealed interface ExecHostListingResult {
+    data class Loaded(val listing: ExecHostOptionListing) : ExecHostListingResult
+    data class Failed(val failure: ExecHostFailure) : ExecHostListingResult
+}
+
 data class PendingQuestions(
     val sessionId: String,
     val rpcId: String,
@@ -653,6 +685,18 @@ class SessionStore @Inject constructor(
     private val _loadOlderFailed = MutableStateFlow(false)
     val loadOlderFailed: StateFlow<Boolean> = _loadOlderFailed.asStateFlow()
 
+    private val _execHostOption = MutableStateFlow<ExecHostOptionView?>(null)
+
+    /**
+     * The open Session's execution hosts and selection. Null while the Host cannot describe them
+     * — including a Host that leaves the opt-in `client-ui-exec-host` bundle off — which hides
+     * the option and its panel row instead of offering a control that cannot work.
+     */
+    val execHostOption: StateFlow<ExecHostOptionView?> = _execHostOption.asStateFlow()
+
+    private val _execHostConnection = MutableStateFlow<ExecHostConnectionProgress?>(null)
+    val execHostConnection: StateFlow<ExecHostConnectionProgress?> = _execHostConnection.asStateFlow()
+
     private val _subagents = MutableStateFlow<List<SubagentListEntry>>(emptyList())
     val subagents: StateFlow<List<SubagentListEntry>> = _subagents.asStateFlow()
 
@@ -804,6 +848,9 @@ class SessionStore @Inject constructor(
     private val questionClientBySession = HashMap<String, String>() // sessionId -> generation clientId
     private val questionWaitJobs = HashMap<String, Job>() // eventId -> attached foreground wait
     private val questionDeadlineJobs = HashMap<String, Job>() // eventId -> blocking deadline observer
+    private var execHostConnectJob: Job? = null
+    private var execHostOptionSerial = 0L
+    private var execHostUnsupportedGeneration: String? = null
 
     // Open-session fold state.
     private var currentId: String? = null
@@ -2294,6 +2341,12 @@ class SessionStore @Inject constructor(
         questionWaitJobs.clear()
         questionDeadlineJobs.values.forEach(Job::cancel)
         questionDeadlineJobs.clear()
+        execHostConnectJob?.cancel()
+        execHostConnectJob = null
+        execHostOptionSerial++
+        execHostUnsupportedGeneration = null
+        _execHostOption.value = null
+        _execHostConnection.value = null
         synchronized(lock) {
             pendingKinds.clear()
             approvalRequests.clear()
@@ -2870,6 +2923,10 @@ class SessionStore @Inject constructor(
                     _subagentMode.value = null
                     _commands.value = emptyList()
                     _pendingPermission.value = null
+                    execHostConnectJob?.cancel()
+                    execHostConnectJob = null
+                    _execHostConnection.value = null
+                    _execHostOption.value = null
                     // The drawer closes on selection. Publish this session's cache first, never the
                     // previous session's fold or a transient null while the follow stream opens.
                     publishSelectedConversation(
@@ -2896,6 +2953,7 @@ class SessionStore @Inject constructor(
                 loadModels(sessionId)
                 refreshSubagents()
                 refreshCommands()
+                refreshExecHostOption(sessionId)
             }
         }
     }
@@ -4775,6 +4833,130 @@ class SessionStore @Inject constructor(
                 _models.value = r.value
             }
             is RpcResult.Err -> setConnectionError(r.error.message)
+        }
+    }
+
+    /**
+     * Read the Host's execution-host option for one Session.
+     *
+     * A missing route is the Host saying the opt-in bundle is off: it is recorded for this
+     * connection so later Sessions skip the read, and the option stays hidden. Any other failure
+     * hides the option too, matching the Web client, whose initial read has no surface to report in.
+     */
+    private suspend fun refreshExecHostOption(sessionId: String) {
+        val api = apiOrNull() ?: return
+        val generation = connectionManager.generation ?: return
+        if (execHostUnsupportedGeneration == generation.clientId) return
+        val serial = ++execHostOptionSerial
+        when (val result = api.execHostOptionState(sessionId)) {
+            is RpcResult.Ok -> synchronized(lock) {
+                if (serial != execHostOptionSerial) return
+                if (currentSessionId.value != sessionId || connectionManager.generation !== generation) return
+                _execHostOption.value = ExecHostOptionView(sessionId, result.value.hosts, result.value.selection)
+            }
+            is RpcResult.Err -> {
+                if (result.error.code == "capability-unavailable") {
+                    execHostUnsupportedGeneration = generation.clientId
+                }
+                synchronized(lock) {
+                    if (serial == execHostOptionSerial && currentSessionId.value == sessionId) {
+                        _execHostOption.value = null
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Open or reuse one execution host's connection for the open Session.
+     *
+     * Progress (stage, log) goes to [execHostConnection]; a successful end leaves the same state
+     * with [ExecHostConnectionProgress.active] false and no failure, which the UI uses to open the
+     * directory browser. Opening may connect over SSH and install the daemon on the destination, so
+     * it runs only from an explicit pick.
+     */
+    fun startExecHostConnect(handle: String, displayName: String) {
+        val sessionId = currentSessionId.value ?: return
+        val generation = connectionManager.generation ?: return
+        execHostConnectJob?.cancel()
+        _execHostConnection.value = ExecHostConnectionProgress(sessionId, handle, displayName)
+        execHostConnectJob = scope.launch {
+            try {
+                generation.mux.execHostOptionConnect(handle).collect { progress ->
+                    _execHostConnection.update { current ->
+                        current?.takeIf { it.sessionId == sessionId && it.handle == handle }?.let { existing ->
+                            when (progress) {
+                                is ExecHostOptionConnectProgress.Stage -> existing.copy(stage = progress.stage)
+                                is ExecHostOptionConnectProgress.Log ->
+                                    existing.copy(lines = appendExecHostLog(existing.lines, progress.line))
+                                else -> existing
+                            }
+                        } ?: current
+                    }
+                }
+                _execHostConnection.update { current ->
+                    current?.takeIf { it.sessionId == sessionId && it.handle == handle }
+                        ?.copy(active = false, failure = null) ?: current
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                val mapped = (failure as? RemoteStreamException)?.error?.let(ExecHostFailure::from)
+                    ?: ExecHostFailure.Other(failure.message.orEmpty())
+                _execHostConnection.update { current ->
+                    current?.takeIf { it.sessionId == sessionId && it.handle == handle }
+                        ?.copy(active = false, failure = mapped) ?: current
+                }
+            }
+        }
+    }
+
+    /** Abort the current connection attempt (closing the progress dialog). */
+    fun cancelExecHostConnect() {
+        execHostConnectJob?.cancel()
+        execHostConnectJob = null
+        _execHostConnection.value = null
+    }
+
+    /** Forget a finished attempt (the dialog closed, or the browser opened for it). */
+    fun dismissExecHostConnection() {
+        _execHostConnection.value = null
+    }
+
+    /** Record that the open Session's following tool calls run on the local machine again. */
+    suspend fun clearExecHostSelection(sessionId: String): ExecHostFailure? {
+        val api = apiOrNull() ?: return ExecHostFailure.Disconnected
+        return when (val result = api.execHostOptionClearSelection(sessionId)) {
+            is RpcResult.Ok -> {
+                _execHostOption.update { current ->
+                    current?.takeIf { it.sessionId == sessionId }?.copy(selection = null) ?: current
+                }
+                null
+            }
+            is RpcResult.Err -> ExecHostFailure.from(result.error)
+        }
+    }
+
+    /** Record the execution host and directory the Session's following tool calls run on. */
+    suspend fun selectExecHost(sessionId: String, handle: String, cwd: String): ExecHostFailure? {
+        val api = apiOrNull() ?: return ExecHostFailure.Disconnected
+        return when (val result = api.execHostOptionSetSelection(sessionId, handle, cwd)) {
+            is RpcResult.Ok -> {
+                _execHostOption.update { current ->
+                    current?.takeIf { it.sessionId == sessionId }?.copy(selection = result.value) ?: current
+                }
+                null
+            }
+            is RpcResult.Err -> ExecHostFailure.from(result.error)
+        }
+    }
+
+    /** List one execution host directory (its home when [path] is null); the browser owns the state. */
+    suspend fun listExecHostDirectories(handle: String, path: String?): ExecHostListingResult {
+        val api = apiOrNull() ?: return ExecHostListingResult.Failed(ExecHostFailure.Disconnected)
+        return when (val result = api.execHostOptionListDirectories(handle, path)) {
+            is RpcResult.Ok -> ExecHostListingResult.Loaded(result.value)
+            is RpcResult.Err -> ExecHostListingResult.Failed(ExecHostFailure.from(result.error))
         }
     }
 

@@ -5,6 +5,9 @@ import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetListValue
 import dev.dsh.mobile.mesh.core.wire.dto.CommandDescriptor
 import dev.dsh.mobile.mesh.core.wire.dto.CommandSubmitAttachment
 import dev.dsh.mobile.mesh.core.wire.dto.EncodedImageAttachment
+import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionListing
+import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionSelection
+import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionState
 import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsImportPick
 import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsImportResult
 import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsImportSource
@@ -1057,6 +1060,49 @@ class DshApiClient(
             put("generation", JsonPrimitive(generation))
             put("actionId", JsonPrimitive(actionId))
         })
+
+    // ------------------------------------------------------------------ execution hosts
+
+    /**
+     * `execHostOption/state` — the execution hosts a Session's tool calls can run on and its
+     * committed selection (harness 0.3.0, opt-in `client-ui-exec-host` bundle).
+     *
+     * The option is only offered when this reads back a host or a selection to return from; a
+     * Host that leaves the bundle off answers the route with a structured 404.
+     */
+    suspend fun execHostOptionState(sessionId: String): RpcResult<ExecHostOptionState> =
+        call("execHostOption/state", args { put("sessionId", JsonPrimitive(sessionId)) })
+
+    /**
+     * `execHostOption/listDirectories` — one directory on an execution host; an omitted path
+     * lists the host's home. The listing carries its own ancestry, so the client joins no paths.
+     */
+    suspend fun execHostOptionListDirectories(
+        handle: String,
+        path: String? = null,
+    ): RpcResult<ExecHostOptionListing> = call("execHostOption/listDirectories", args {
+        put("handle", JsonPrimitive(handle))
+        if (path != null) put("path", JsonPrimitive(path))
+    })
+
+    /**
+     * `execHostOption/setSelection` — record the execution host and directory a Session's following
+     * tool calls run on. The Host validates the host and checks the directory; the Session's local
+     * working directory is unchanged.
+     */
+    suspend fun execHostOptionSetSelection(
+        sessionId: String,
+        handle: String,
+        cwd: String,
+    ): RpcResult<ExecHostOptionSelection> = call("execHostOption/setSelection", args {
+        put("sessionId", JsonPrimitive(sessionId))
+        put("handle", JsonPrimitive(handle))
+        put("cwd", JsonPrimitive(cwd))
+    })
+
+    /** `execHostOption/clearSelection` — record the local machine for the Session again. */
+    suspend fun execHostOptionClearSelection(sessionId: String): RpcResult<JsonElement> =
+        call("execHostOption/clearSelection", args { put("sessionId", JsonPrimitive(sessionId)) })
 
     // ------------------------------------------------------------------ session terminals
 

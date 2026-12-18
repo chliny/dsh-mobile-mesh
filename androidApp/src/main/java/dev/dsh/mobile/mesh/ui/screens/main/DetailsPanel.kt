@@ -64,6 +64,7 @@ import dev.dsh.mobile.mesh.core.session.ConversationSnapshot
 import dev.dsh.mobile.mesh.core.session.QueueItem
 import dev.dsh.mobile.mesh.core.session.WorkflowNode
 import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetListValue
+import dev.dsh.mobile.mesh.core.wire.dto.workingDirectoryHostOf
 import dev.dsh.mobile.mesh.core.wire.dto.ContextBreakdownView
 import dev.dsh.mobile.mesh.core.wire.dto.ContextPressureView
 import dev.dsh.mobile.mesh.core.wire.dto.HostDescription
@@ -149,11 +150,27 @@ internal fun DetailsPanel(
     val pressure by store.contextPressure.collectAsStateWithLifecycle()
     val models by store.models.collectAsStateWithLifecycle()
     val modelSelection by store.modelSelection.collectAsStateWithLifecycle()
+    val execHostOption by store.execHostOption.collectAsStateWithLifecycle()
     // A one-shot child has no next step to spend a model choice on, and the Host refuses the
     // selection, so the picker is offered only where it can take effect (Web parity).
     val canSelectModel = modelSelectable(currentAddress)
     val agentPresets by store.agentPresets.collectAsStateWithLifecycle()
     val current = sessions.firstOrNull { it.sessionId == currentSessionId }
+    // `workingDirectoryHost` is the committed record both the option and the model's change_host
+    // write; it is summary-excluded, so it only rides the open Session's projections.
+    val executionHost = workingDirectoryHostOf(
+        conversation?.takeIf { it.sessionId == currentSessionId }?.projections.orEmpty(),
+    )
+    val execHostHosts = execHostOption?.takeIf { it.sessionId == currentSessionId }?.hosts.orEmpty()
+    val executionHostLabel = when {
+        executionHost != null -> {
+            val name = execHostHosts.firstOrNull { it.handle == executionHost.id }?.displayName
+                ?: executionHost.id
+            "$name · ${executionHost.cwd}"
+        }
+        execHostHosts.isNotEmpty() -> stringResource(R.string.exec_host_local)
+        else -> null
+    }
     // A followed projection is newer than the (possibly cached) session/list hint.
     val currentPreset = ((conversation?.takeIf { it.sessionId == currentSessionId }
         ?.projections?.get("agentPreset")) as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
@@ -246,6 +263,7 @@ internal fun DetailsPanel(
             ) {
                 SessionSection(
                     session = current,
+                    executionHost = executionHostLabel,
                     onRename = { title ->
                         scope.launch { currentSessionId?.let { store.renameSession(it, title) } }
                     },
@@ -353,6 +371,7 @@ private enum class DetailsSheet { Models, Presets }
 @Composable
 private fun SessionSection(
     session: SessionRow?,
+    executionHost: String? = null,
     onRename: (String) -> Unit,
 ) {
     if (session == null) return
@@ -366,6 +385,9 @@ private fun SessionSection(
         }
         session.cwd?.takeIf { it.isNotBlank() }?.let {
             DetailRow(stringResource(R.string.details_field_folder), it)
+        }
+        executionHost?.let {
+            DetailRow(stringResource(R.string.details_field_exec_host), it)
         }
         DetailRow(
             stringResource(R.string.details_field_status),

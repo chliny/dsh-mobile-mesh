@@ -2,6 +2,7 @@ package dev.dsh.mobile.mesh.core.wire
 
 import dev.dsh.mobile.mesh.core.wire.dto.ConnectorAccountsView
 import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsCustomServersList
+import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionConnectProgress
 import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionTimeoutEvent
 import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionWaitRemaining
 import dev.dsh.mobile.mesh.core.wire.dto.RemoteStreamClientMessage
@@ -387,6 +388,19 @@ class RemoteStreamMux(
             "agentId" to kotlinx.serialization.json.JsonPrimitive(agentId),
             "id" to kotlinx.serialization.json.JsonPrimitive(id),
         ))).map { decodeFromJsonElement(UserQuestionTimeoutEvent.serializer(), it) }
+
+    /**
+     * `execHostOption/connect` — open or reuse one execution host's connection (harness 0.3.0).
+     *
+     * The stream carries the connection's stage and diagnostic log lines and ends once the host
+     * is open; it fails with a coded `RemoteStreamException` when the host is unavailable or its
+     * setup fails. Selecting a host is the user's action: this opens an SSH connection and may
+     * install the execution daemon on the destination, so it is never used as a capability probe.
+     */
+    fun execHostOptionConnect(handle: String): Flow<ExecHostOptionConnectProgress> =
+        openStream("execHostOption/connect", JsonObject(mapOf(
+            "handle" to kotlinx.serialization.json.JsonPrimitive(handle),
+        ))).map { decodeFromJsonElement(ExecHostOptionConnectProgress.serializer(), it) }
 
     /**
      * `connectors/watchServers` — the profile's custom MCP servers and the revision a change names.

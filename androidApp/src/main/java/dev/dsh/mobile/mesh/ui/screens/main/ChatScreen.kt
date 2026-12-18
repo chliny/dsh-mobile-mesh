@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.dsh.mobile.mesh.core.session.ConversationSnapshot
 import dev.dsh.mobile.mesh.core.session.UserMessageNode
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionAnswer
+import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionHost
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionAnswerItem
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionOption
 import dev.dsh.mobile.mesh.core.wire.RpcResult
@@ -148,6 +149,8 @@ internal fun ChatScreen(
     val skills by store.skills.collectAsStateWithLifecycle()
     val commands by store.commands.collectAsStateWithLifecycle()
     val commandsAvailable by store.commandsAvailable.collectAsStateWithLifecycle()
+    val execHostOption by store.execHostOption.collectAsStateWithLifecycle()
+    val execHostConnection by store.execHostConnection.collectAsStateWithLifecycle()
     val subagents by store.subagents.collectAsStateWithLifecycle()
     val jobs by store.jobs.collectAsStateWithLifecycle()
     val jobOutputById by store.jobOutputById.collectAsStateWithLifecycle()
@@ -167,6 +170,8 @@ internal fun ChatScreen(
     val transcriptPresentation by store.transcriptPresentation.collectAsStateWithLifecycle()
     val modsBand by store.modsBand.collectAsStateWithLifecycle()
     var modsBandBusy by remember(currentSessionId) { mutableStateOf(false) }
+    var execHostBrowsing by remember(currentSessionId) { mutableStateOf<ExecHostOptionHost?>(null) }
+    var execHostNotice by remember(currentSessionId) { mutableStateOf<String?>(null) }
 
     // Flow emissions can arrive in different frames after a switch. Never pass the old
     // conversation (including its nodes, gap and trajectory) to the newly selected session.
@@ -193,6 +198,21 @@ internal fun ChatScreen(
     // the connection being prepared) must not discard it.
     val sessionStarted =
         currentSession?.blank == false || conversationStartedByUser(visibleConversation)
+    val execHostForSession = execHostOption?.takeIf { it.sessionId == currentSessionId }
+    val execHostConnectionForSession = execHostConnection?.takeIf { it.sessionId == currentSessionId }
+    LaunchedEffect(
+        execHostConnectionForSession?.active,
+        execHostConnectionForSession?.failure,
+        execHostConnectionForSession?.handle,
+    ) {
+        val connection = execHostConnectionForSession ?: return@LaunchedEffect
+        if (!connection.active && connection.failure == null) {
+            // The connection opened: the browser starts at the host's home, as the Web client's does.
+            execHostBrowsing = execHostForSession?.hosts?.firstOrNull { it.handle == connection.handle }
+                ?: ExecHostOptionHost(connection.handle, connection.displayName)
+            store.dismissExecHostConnection()
+        }
+    }
     val initialNewSessionScope = remember(currentSessionId) {
         if (sessionStarted) null else currentSessionId?.let { newSessionDraftScopes[it] }
     }
@@ -888,6 +908,27 @@ internal fun ChatScreen(
                 )
             }
 
+            val execHostChip = if (!sessionStarted && currentSessionId != null && execHostForSession != null &&
+                (execHostForSession.hosts.isNotEmpty() || execHostForSession.selection != null)
+            ) {
+                val selection = execHostForSession.selection
+                val selectedHost = selection?.let { sel -> execHostForSession.hosts.firstOrNull { it.handle == sel.host } }
+                ExecHostChipModel(
+                    label = selectedHost?.displayName ?: selection?.host ?: stringResource(R.string.exec_host_local),
+                    selected = selection != null,
+                    currentLabel = when {
+                        selection == null -> stringResource(R.string.exec_host_current_local)
+                        selectedHost == null ->
+                            stringResource(R.string.exec_host_current_stale, selection.host, selection.cwd)
+                        else -> stringResource(R.string.exec_host_current, selectedHost.displayName, selection.cwd)
+                    },
+                    hosts = execHostForSession.hosts,
+                    selectedHandle = selection?.host,
+                    busy = execHostConnectionForSession?.active == true,
+                )
+            } else {
+                null
+            }
             if (!decisionPending) Composer(
                 draft = draft,
                 onDraftChange = {
@@ -928,6 +969,23 @@ internal fun ChatScreen(
                     send(text, submittedAttachments, sendMode ?: mode)
                 },
                 onStop = { scope.launch { store.cancelTurn() } },
+                execHost = execHostChip,
+                onExecHostPick = { handle ->
+                    val sessionId = currentSessionId ?: return@Composer
+                    execHostNotice = null
+                    if (handle == null) {
+                        scope.launch {
+                            store.clearExecHostSelection(sessionId)?.let { failure ->
+                                execHostNotice = execHostFailureText(context, failure, null)
+                            }
+                        }
+                    } else {
+                        execHostForSession?.hosts?.firstOrNull { it.handle == handle }?.let { host ->
+                            store.startExecHostConnect(host.handle, host.displayName)
+                        }
+                    }
+                },
+                execHostNotice = execHostNotice,
             )
 
             if (subagentReadOnly && !decisionPending) {
@@ -1035,6 +1093,31 @@ internal fun ChatScreen(
                 scope.launch { report(store.setPermissionPreset(value)) }
             },
         )
+    }
+    execHostConnectionForSession?.let { connection ->
+        ExecHostConnectDialog(
+            progress = connection,
+            onCancel = { store.cancelExecHostConnect() },
+            onRetry = { store.startExecHostConnect(connection.handle, connection.displayName) },
+        )
+    }
+    execHostBrowsing?.let { host ->
+        val sessionId = currentSessionId
+        if (sessionId != null) {
+            ExecHostDirectoryBrowser(
+                host = host,
+                listDirectories = { path -> store.listExecHostDirectories(host.handle, path) },
+                onOpen = { path ->
+                    execHostBrowsing = null
+                    scope.launch {
+                        store.selectExecHost(sessionId, host.handle, path)?.let { failure ->
+                            execHostNotice = execHostFailureText(context, failure, host.displayName)
+                        }
+                    }
+                },
+                onDismiss = { execHostBrowsing = null },
+            )
+        }
     }
     }
 }
