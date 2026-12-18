@@ -1,7 +1,6 @@
 package dev.dsh.mobile.mesh.ui.screens.main
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
@@ -39,6 +37,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.CommandDescriptor
 import dev.dsh.mobile.mesh.core.wire.dto.SkillEntry
 import dev.dsh.mobile.mesh.core.wire.dto.PlanStateView
 import dev.dsh.mobile.mesh.ui.components.AppBottomSheet
+import dev.dsh.mobile.mesh.ui.components.SelectDropdownField
 import dev.dsh.mobile.mesh.ui.theme.DsSpacing
 
 /**
@@ -63,6 +62,8 @@ internal fun CommandSheet(
     canChangePlan: Boolean,
     onTogglePlan: (Boolean) -> Unit,
     onModeChange: (String) -> Unit,
+    execHost: ExecHostOptionModel? = null,
+    onExecHostPick: (String?) -> Unit = {},
     onAttach: () -> Unit,
     onAttachFile: () -> Unit,
     onRunCommand: (String) -> Unit,
@@ -139,37 +140,49 @@ internal fun CommandSheet(
         }
 
         // Send mode ---------------------------------------------------------
-        Text(
-            stringResource(R.string.chat_composer_mode),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.small)) {
-            FilterChip(
-                selected = mode != "steer",
-                onClick = { onModeChange("queue") },
-                label = { Text(stringResource(R.string.chat_composer_queue)) },
-            )
+        SelectDropdownField(
+            label = stringResource(R.string.chat_composer_mode),
+            value = stringResource(
+                if (mode == "steer") R.string.chat_composer_steer else R.string.chat_composer_queue,
+            ),
+            options = listOf(
+                "queue" to stringResource(R.string.chat_composer_queue),
+                "steer" to stringResource(R.string.chat_composer_steer),
+            ),
+            onSelect = onModeChange,
+            modifier = Modifier.fillMaxWidth(),
             // Steering splices into a turn that is already running; with an idle agent there is
             // nothing to steer, so the option stays visible but inert rather than silently failing.
-            FilterChip(
-                selected = mode == "steer",
-                onClick = { onModeChange("steer") },
-                enabled = running,
-                label = { Text(stringResource(R.string.chat_composer_steer)) },
-            )
-        }
-        Text(
-            stringResource(
+            optionEnabled = { option -> option != "steer" || running },
+            supportingText = stringResource(
                 when {
                     !running && mode == "steer" -> R.string.chat_composer_steer_idle
                     mode == "steer" -> R.string.chat_composer_mode_steer_hint
                     else -> R.string.chat_composer_mode_queue_hint
                 },
             ),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        // Execution host ----------------------------------------------------
+        // Only offered while a new Session can still choose one: the Host lists hosts or there is
+        // a selection to undo, and the Session has not started its first turn yet.
+        execHost?.let { host ->
+            SelectDropdownField(
+                label = stringResource(R.string.exec_host_option),
+                value = host.label,
+                options = buildList {
+                    add(null to stringResource(R.string.exec_host_local))
+                    host.hosts.forEach { add(it.handle to it.displayName) }
+                },
+                onSelect = { handle ->
+                    onDismiss()
+                    onExecHostPick(handle)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !host.busy,
+                supportingText = host.currentLabel,
+            )
+        }
 
         if (searchable) {
             TextField(
@@ -182,33 +195,43 @@ internal fun CommandSheet(
             )
         }
 
-        // Commands ----------------------------------------------------------
-        SectionTitle(stringResource(R.string.chat_composer_commands))
-        if (modelsAvailable) {
-            SheetRow(title = "/model", subtitle = null, trailing = null, onClick = {
-                onDismiss()
-                onRunCommand("/model")
-            })
-        }
-        if (permissionsAvailable) {
-            SheetRow(title = "/permission", subtitle = null, trailing = null, onClick = {
-                onDismiss()
-                onRunCommand("/permission")
-            })
-        }
-        when {
-            !commandsAvailable -> Text(
-                stringResource(R.string.chat_commands_unavailable),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            filteredCommands.isEmpty() -> Text(
-                stringResource(R.string.chat_commands_empty),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            else -> LazyColumn(Modifier.heightIn(max = 260.dp)) {
-                items(filteredCommands, key = { it.name }) { command ->
+        // Commands and skills share one scrolling list, so a scroll that reaches the end of the
+        // commands continues straight into the skills instead of stopping at each section's own
+        // small window.
+        LazyColumn(Modifier.heightIn(max = 320.dp)) {
+            item(key = "commands-header") { SectionTitle(stringResource(R.string.chat_composer_commands)) }
+            if (modelsAvailable) {
+                item(key = "command:/model") {
+                    SheetRow(title = "/model", subtitle = null, trailing = null, onClick = {
+                        onDismiss()
+                        onRunCommand("/model")
+                    })
+                }
+            }
+            if (permissionsAvailable) {
+                item(key = "command:/permission") {
+                    SheetRow(title = "/permission", subtitle = null, trailing = null, onClick = {
+                        onDismiss()
+                        onRunCommand("/permission")
+                    })
+                }
+            }
+            when {
+                !commandsAvailable -> item(key = "commands-empty") {
+                    Text(
+                        stringResource(R.string.chat_commands_unavailable),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                filteredCommands.isEmpty() -> item(key = "commands-empty") {
+                    Text(
+                        stringResource(R.string.chat_commands_empty),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                else -> items(filteredCommands, key = { "command:${it.name}" }) { command ->
                     SheetRow(
                         title = command.line,
                         subtitle = command.description.ifBlank { null },
@@ -226,13 +249,9 @@ internal fun CommandSheet(
                     )
                 }
             }
-        }
-
-        // Skills ------------------------------------------------------------
-        if (filteredSkills.isNotEmpty()) {
-            SectionTitle(stringResource(R.string.skills_title))
-            LazyColumn(Modifier.heightIn(max = 220.dp)) {
-                items(filteredSkills, key = { it.name }) { skill ->
+            if (filteredSkills.isNotEmpty()) {
+                item(key = "skills-header") { SectionTitle(stringResource(R.string.skills_title)) }
+                items(filteredSkills, key = { "skill:${it.name}" }) { skill ->
                     SheetRow(
                         title = "/${skill.name}",
                         subtitle = skill.description.ifBlank { null },

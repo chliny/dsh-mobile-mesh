@@ -35,16 +35,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -197,8 +194,6 @@ internal fun Composer(
     permissionsCatalogPresent: Boolean = false,
     modelsCatalogPresent: Boolean = false,
     onNativeCommand: (String) -> Unit = {},
-    execHost: ExecHostChipModel? = null,
-    onExecHostPick: (String?) -> Unit = {},
     execHostNotice: String? = null,
     onAddFiles: () -> Unit = {},
     fileCandidates: List<WorkspaceDirectoryEntry> = emptyList(),
@@ -418,9 +413,6 @@ internal fun Composer(
                     onPick = onPermissionPick,
                 )
 
-                execHost?.let { model ->
-                    ExecHostChip(model = model, enabled = enabled, onPick = onExecHostPick)
-                }
 
                 // The model gets only the space left after permission and send/stop are measured.
                 // Row recalculates that space whenever the viewport changes (including rotation).
@@ -513,88 +505,6 @@ internal fun Composer(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = DsSpacing.small, vertical = 4.dp),
                 )
-            }
-        }
-    }
-}
-
-/**
- * The execution-host chip: where a new Session's tool calls run, as the Host's `execHostOption`
- * Remote describes it. Renders nothing without polling: the chip is only composed when the Host
- * listed a host or a selection that needs undoing.
- */
-@Composable
-private fun ExecHostChip(
-    model: ExecHostChipModel,
-    enabled: Boolean,
-    onPick: (String?) -> Unit,
-) {
-    var menuOpen by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.small)
-                .clickable(enabled = enabled && !model.busy) { menuOpen = true }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                Icons.Outlined.Hub,
-                contentDescription = stringResource(R.string.exec_host_option),
-                tint = if (model.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                model.label,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (model.selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 120.dp),
-            )
-            Icon(
-                Icons.Filled.KeyboardArrowDown,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(12.dp),
-            )
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            Text(
-                model.currentLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.exec_host_local)) },
-                trailingIcon = if (!model.selected) {
-                    { Icon(Icons.Filled.Check, contentDescription = null) }
-                } else {
-                    null
-                },
-                onClick = {
-                    menuOpen = false
-                    onPick(null)
-                },
-            )
-            if (model.hosts.isNotEmpty()) {
-                HorizontalDivider()
-                model.hosts.forEach { host ->
-                    DropdownMenuItem(
-                        text = { Text(host.displayName) },
-                        trailingIcon = if (model.selectedHandle == host.handle) {
-                            { Icon(Icons.Filled.Check, contentDescription = null) }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            menuOpen = false
-                            onPick(host.handle)
-                        },
-                    )
-                }
             }
         }
     }

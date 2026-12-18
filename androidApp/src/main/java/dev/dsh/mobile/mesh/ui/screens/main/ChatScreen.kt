@@ -3,6 +3,7 @@ package dev.dsh.mobile.mesh.ui.screens.main
 import android.graphics.BitmapFactory
 import android.provider.OpenableColumns
 import android.util.Base64
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.material3.MaterialTheme
 import androidx.activity.result.contract.ActivityResultContracts
@@ -118,6 +119,8 @@ internal fun ChatScreen(
     connectionPhase: ConnectionPhase,
     reconnectAttempt: Int,
     onReconnect: () -> Unit,
+    tab: ChatTab,
+    onTabChange: (ChatTab) -> Unit,
     onOpenFiles: () -> Unit = {},
     onOpenTerminal: () -> Unit = {},
     onOpenChanges: () -> Unit = {},
@@ -213,6 +216,27 @@ internal fun ChatScreen(
             store.dismissExecHostConnection()
         }
     }
+    // The plus sheet's execution-host picker: only while a new Session can still choose one (the
+    // Host lists a host or there is a selection to undo, and no turn has started yet).
+    val execHostOptionModel = if (!sessionStarted && currentSessionId != null && execHostForSession != null &&
+        (execHostForSession.hosts.isNotEmpty() || execHostForSession.selection != null)
+    ) {
+        val selection = execHostForSession.selection
+        val selectedHost = selection?.let { sel -> execHostForSession.hosts.firstOrNull { it.handle == sel.host } }
+        ExecHostOptionModel(
+            label = selectedHost?.displayName ?: selection?.host ?: stringResource(R.string.exec_host_local),
+            currentLabel = when {
+                selection == null -> stringResource(R.string.exec_host_current_local)
+                selectedHost == null ->
+                    stringResource(R.string.exec_host_current_stale, selection.host, selection.cwd)
+                else -> stringResource(R.string.exec_host_current, selectedHost.displayName, selection.cwd)
+            },
+            hosts = execHostForSession.hosts,
+            busy = execHostConnectionForSession?.active == true,
+        )
+    } else {
+        null
+    }
     val initialNewSessionScope = remember(currentSessionId) {
         if (sessionStarted) null else currentSessionId?.let { newSessionDraftScopes[it] }
     }
@@ -271,15 +295,18 @@ internal fun ChatScreen(
     val timelineProjection = visibleConversation?.projections?.get("timeline")
     val timelineAvailable = timelineProjection != null
     val timelineView = remember(timelineProjection) { parseTimelineView(timelineProjection) }
-    var tab by rememberSaveable { mutableStateOf(ChatTab.Chat) }
     val visibleTab = when {
         tab == ChatTab.Timeline -> if (timelineAvailable) ChatTab.Timeline else ChatTab.Chat
         tab == ChatTab.Trajectory -> if (transcriptPresentation.codeWorkViewEnabled) ChatTab.Trajectory else ChatTab.Chat
         else -> ChatTab.Chat
     }
     LaunchedEffect(transcriptPresentation.codeWorkViewEnabled) {
-        if (!transcriptPresentation.codeWorkViewEnabled && tab == ChatTab.Trajectory) tab = ChatTab.Chat
+        if (!transcriptPresentation.codeWorkViewEnabled && tab == ChatTab.Trajectory) onTabChange(ChatTab.Chat)
     }
+    // Secondary tabs are views of this conversation, not separate destinations: system Back returns
+    // to the conversation first, exactly like the chat chip. On Chat itself MainScreen handles Back
+    // (session list or the parent session).
+    BackHandler(enabled = visibleTab != ChatTab.Chat) { onTabChange(ChatTab.Chat) }
     val attachmentsBySession = remember { mutableStateMapOf<String, List<PendingAttachment>>() }
     // A restored file chip can only cite a receipt minted in its own blank session. When the Host
     // answers with a different one, Ready no longer means anything: upload the same content URI
@@ -686,7 +713,7 @@ internal fun ChatScreen(
                 onOpenChanges = onOpenChanges,
                 onOpenTerminal = onOpenTerminal,
                 terminalAvailable = terminalAvailable,
-                onTabChange = { tab = it },
+                onTabChange = onTabChange,
             )
 
             connectionError?.let { ConnectionBanner(it, onRetry = onReconnect) }
@@ -806,7 +833,7 @@ internal fun ChatScreen(
                             tree = tree,
                             showingTimeline = visibleTab == ChatTab.Timeline,
                             onToggle = {
-                                tab = if (visibleTab == ChatTab.Timeline) ChatTab.Chat else ChatTab.Timeline
+                                onTabChange(if (visibleTab == ChatTab.Timeline) ChatTab.Chat else ChatTab.Timeline)
                             },
                         )
                     }
@@ -935,27 +962,6 @@ internal fun ChatScreen(
                 )
             }
 
-            val execHostChip = if (!sessionStarted && currentSessionId != null && execHostForSession != null &&
-                (execHostForSession.hosts.isNotEmpty() || execHostForSession.selection != null)
-            ) {
-                val selection = execHostForSession.selection
-                val selectedHost = selection?.let { sel -> execHostForSession.hosts.firstOrNull { it.handle == sel.host } }
-                ExecHostChipModel(
-                    label = selectedHost?.displayName ?: selection?.host ?: stringResource(R.string.exec_host_local),
-                    selected = selection != null,
-                    currentLabel = when {
-                        selection == null -> stringResource(R.string.exec_host_current_local)
-                        selectedHost == null ->
-                            stringResource(R.string.exec_host_current_stale, selection.host, selection.cwd)
-                        else -> stringResource(R.string.exec_host_current, selectedHost.displayName, selection.cwd)
-                    },
-                    hosts = execHostForSession.hosts,
-                    selectedHandle = selection?.host,
-                    busy = execHostConnectionForSession?.active == true,
-                )
-            } else {
-                null
-            }
             if (!decisionPending) Composer(
                 draft = draft,
                 onDraftChange = {
@@ -996,22 +1002,6 @@ internal fun ChatScreen(
                     send(text, submittedAttachments, sendMode ?: mode)
                 },
                 onStop = { scope.launch { store.cancelTurn() } },
-                execHost = execHostChip,
-                onExecHostPick = { handle ->
-                    val sessionId = currentSessionId ?: return@Composer
-                    execHostNotice = null
-                    if (handle == null) {
-                        scope.launch {
-                            store.clearExecHostSelection(sessionId)?.let { failure ->
-                                execHostNotice = execHostFailureText(context, failure, null)
-                            }
-                        }
-                    } else {
-                        execHostForSession?.hosts?.firstOrNull { it.handle == handle }?.let { host ->
-                            store.startExecHostConnect(host.handle, host.displayName)
-                        }
-                    }
-                },
                 execHostNotice = execHostNotice,
             )
 
@@ -1043,6 +1033,23 @@ internal fun ChatScreen(
                 scope.launch { report(store.runCommand(if (active) "/plan" else "/plan off")) }
             },
             onModeChange = { mode = it },
+            execHost = execHostOptionModel,
+            onExecHostPick = { handle ->
+                currentSessionId?.let { sessionId ->
+                    execHostNotice = null
+                    if (handle == null) {
+                        scope.launch {
+                            store.clearExecHostSelection(sessionId)?.let { failure ->
+                                execHostNotice = execHostFailureText(context, failure, null)
+                            }
+                        }
+                    } else {
+                        execHostForSession?.hosts?.firstOrNull { it.handle == handle }?.let { host ->
+                            store.startExecHostConnect(host.handle, host.displayName)
+                        }
+                    }
+                }
+            },
             onAttach = { imagePicker.launch("image/*") },
             onAttachFile = { launchFilePicker() },
             // The sheet only auto-runs commands that take no input at all, and a command that

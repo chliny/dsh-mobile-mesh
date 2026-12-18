@@ -43,15 +43,13 @@ import dev.dsh.mobile.mesh.ui.components.AppDialog
 import dev.dsh.mobile.mesh.ui.theme.DsSpacing
 import kotlinx.coroutines.launch
 
-/** What the new-session composer's execution-host chip shows and offers. */
-internal data class ExecHostChipModel(
-    /** Local machine, the selected host's display name, or a stale selection's handle. */
+/** What the plus sheet's execution-host picker shows. */
+internal data class ExecHostOptionModel(
+    /** The picker's current choice: local machine, the selected host's name, or a stale handle. */
     val label: String,
-    val selected: Boolean,
-    /** The menu's heading: where tool calls currently run, with host and directory. */
+    /** Where the Session's tool calls run right now, with host and directory. */
     val currentLabel: String,
     val hosts: List<ExecHostOptionHost>,
-    val selectedHandle: String?,
     val busy: Boolean = false,
 )
 
