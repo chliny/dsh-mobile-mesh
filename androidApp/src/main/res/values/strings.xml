@@ -1347,6 +1347,7 @@
     <string name="exec_host_refused_invalid">The Host rejected this selection of %1$s.</string>
     <string name="exec_host_refused_alias_conflict">The alias of %1$s conflicts with another selection.</string>
     <string name="exec_host_switch_failed">Could not switch the execution host.</string>
+    <string name="exec_host_workspace_failed">Could not prepare the workspace folder %1$s on %2$s.</string>
     <string name="exec_host_unknown">The execution host is no longer listed.</string>
     <string name="exec_host_missing_dir">The execution host has no directory %1$s.</string>
     <string name="exec_host_read_failed">Could not read directories on %1$s.</string>

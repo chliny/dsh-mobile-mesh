@@ -1267,6 +1267,7 @@
     <string name="exec_host_refused_invalid">رفض Host هذا الاختيار لـ %1$s.</string>
     <string name="exec_host_refused_alias_conflict">يتعارض اسم %1$s المستعار مع اختيار آخر.</string>
     <string name="exec_host_switch_failed">تعذّر تبديل مضيف التنفيذ.</string>
+    <string name="exec_host_workspace_failed">تعذّر تجهيز مجلد مساحة العمل %1$s على %2$s.</string>
     <string name="exec_host_unknown">لم يعد مضيف التنفيذ مُدرجاً.</string>
     <string name="exec_host_missing_dir">لا يوجد دليل %1$s على مضيف التنفيذ.</string>
     <string name="exec_host_read_failed">تعذّرت قراءة الأدلة على %1$s.</string>

@@ -1267,6 +1267,7 @@
     <string name="exec_host_refused_invalid">El Host rechazó esta selección de %1$s.</string>
     <string name="exec_host_refused_alias_conflict">El alias de %1$s entra en conflicto con otra selección.</string>
     <string name="exec_host_switch_failed">No se pudo cambiar el host de ejecución.</string>
+    <string name="exec_host_workspace_failed">No se pudo preparar la carpeta del espacio de trabajo %1$s en %2$s.</string>
     <string name="exec_host_unknown">El host de ejecución ya no aparece en la lista.</string>
     <string name="exec_host_missing_dir">El host de ejecución no tiene el directorio %1$s.</string>
     <string name="exec_host_read_failed">No se pudieron leer los directorios en %1$s.</string>

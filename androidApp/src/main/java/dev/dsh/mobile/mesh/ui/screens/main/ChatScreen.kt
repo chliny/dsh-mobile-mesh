@@ -47,6 +47,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionAnswer
 import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionHost
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionAnswerItem
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionOption
+import dev.dsh.mobile.mesh.core.wire.dto.workingDirectoryHostOf
 import dev.dsh.mobile.mesh.core.wire.RpcResult
 import dev.dsh.mobile.mesh.core.wire.decodeFromJsonElement
 import dev.dsh.mobile.mesh.core.wire.dto.PlanStateView
@@ -57,6 +58,8 @@ import dev.dsh.mobile.mesh.data.PromptOutcome
 import dev.dsh.mobile.mesh.data.QuestionOutcome
 import dev.dsh.mobile.mesh.connection.ConnectionPhase
 import dev.dsh.mobile.mesh.data.DirectoryLevel
+import dev.dsh.mobile.mesh.data.ExecHostApiMode
+import dev.dsh.mobile.mesh.data.NewSessionDraftScope
 import dev.dsh.mobile.mesh.data.SessionStore
 import dev.dsh.mobile.mesh.data.agentPresetSelectable
 import dev.dsh.mobile.mesh.ui.screens.main.PendingAttachment
@@ -203,6 +206,14 @@ internal fun ChatScreen(
         currentSession?.blank == false || conversationStartedByUser(visibleConversation)
     val execHostForSession = execHostOption?.takeIf { it.sessionId == currentSessionId }
     val execHostConnectionForSession = execHostConnection?.takeIf { it.sessionId == currentSessionId }
+    // rc.4 fixes a Session's execution host when it starts in a workspace, so the committed value
+    // is a read-only projection there instead of a per-Session selection the client can change.
+    val execHostRemoteWorkspace = execHostForSession?.apiMode == ExecHostApiMode.REMOTE_WORKSPACE
+    val execHostProjection = if (execHostRemoteWorkspace) {
+        workingDirectoryHostOf(visibleConversation?.projections.orEmpty())
+    } else {
+        null
+    }
     LaunchedEffect(
         execHostConnectionForSession?.active,
         execHostConnectionForSession?.failure,
@@ -223,9 +234,19 @@ internal fun ChatScreen(
     ) {
         val selection = execHostForSession.selection
         val selectedHost = selection?.let { sel -> execHostForSession.hosts.firstOrNull { it.handle == sel.host } }
+        val projectedName = execHostProjection?.let { host ->
+            execHostForSession.hosts.firstOrNull { it.handle == host.id }?.displayName ?: host.id
+        }
         ExecHostOptionModel(
-            label = selectedHost?.displayName ?: selection?.host ?: stringResource(R.string.exec_host_local),
+            label = if (execHostRemoteWorkspace) {
+                projectedName ?: stringResource(R.string.exec_host_local)
+            } else {
+                selectedHost?.displayName ?: selection?.host ?: stringResource(R.string.exec_host_local)
+            },
             currentLabel = when {
+                execHostRemoteWorkspace && execHostProjection != null ->
+                    stringResource(R.string.exec_host_current, projectedName ?: execHostProjection.id, execHostProjection.cwd)
+                execHostRemoteWorkspace -> stringResource(R.string.exec_host_current_local)
                 selection == null -> stringResource(R.string.exec_host_current_local)
                 selectedHost == null ->
                     stringResource(R.string.exec_host_current_stale, selection.host, selection.cwd)
@@ -233,6 +254,7 @@ internal fun ChatScreen(
             },
             hosts = execHostForSession.hosts,
             busy = execHostConnectionForSession?.active == true,
+            canClear = !execHostRemoteWorkspace,
         )
     } else {
         null
@@ -1038,9 +1060,13 @@ internal fun ChatScreen(
                 currentSessionId?.let { sessionId ->
                     execHostNotice = null
                     if (handle == null) {
-                        scope.launch {
-                            store.clearExecHostSelection(sessionId)?.let { failure ->
-                                execHostNotice = execHostFailureText(context, failure, null)
+                        // The rc.4 option has no per-Session selection to clear; only an older
+                        // Host offers returning the Session to the local machine.
+                        if (!execHostRemoteWorkspace) {
+                            scope.launch {
+                                store.clearExecHostSelection(sessionId)?.let { failure ->
+                                    execHostNotice = execHostFailureText(context, failure, null)
+                                }
                             }
                         }
                     } else {
@@ -1143,9 +1169,24 @@ internal fun ChatScreen(
                 listDirectories = { path -> store.listExecHostDirectories(host.handle, path) },
                 onOpen = { path ->
                     execHostBrowsing = null
-                    scope.launch {
-                        store.selectExecHost(sessionId, host.handle, path)?.let { failure ->
-                            execHostNotice = execHostFailureText(context, failure, host.displayName)
+                    if (execHostRemoteWorkspace) {
+                        scope.launch {
+                            val workspace = store.createRemoteWorkspace(host.handle, path) ?: return@launch
+                            // The new workspace owns its own new-session draft scope. Carry what
+                            // the user already typed there so switching does not drop it.
+                            store.connectedHostId?.let { hostId ->
+                                newSessionDraftStore.set(
+                                    NewSessionDraftScope(hostId = hostId, workspaceId = workspace.workspaceId),
+                                    NewSessionDraft(text = draft, attachments = attachments.toList(), sessionId = null),
+                                )
+                            }
+                            store.createSession(workspaceId = workspace.workspaceId)
+                        }
+                    } else {
+                        scope.launch {
+                            store.selectExecHost(sessionId, host.handle, path)?.let { failure ->
+                                execHostNotice = execHostFailureText(context, failure, host.displayName)
+                            }
                         }
                     }
                 },

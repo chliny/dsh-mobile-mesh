@@ -110,4 +110,40 @@ class ExecHostSheetTest {
         compose.waitForIdle()
         assertEquals("steer", modeChanged.get())
     }
+
+    @Test
+    fun `a host that fixes the execution host offers no local option`() {
+        val picked = AtomicReference<String?>("unset")
+        compose.setContent {
+            DshTheme {
+                CommandSheet(
+                    commands = emptyList(),
+                    commandsAvailable = false,
+                    skills = emptyList(),
+                    mode = "queue",
+                    running = false,
+                    canAttach = true,
+                    plan = null,
+                    canChangePlan = false,
+                    onTogglePlan = {},
+                    onModeChange = {},
+                    // rc.4 records the host when the Session starts, so the picker cannot clear it.
+                    execHost = model.copy(canClear = false),
+                    onExecHostPick = { handle -> picked.set(handle) },
+                    onAttach = {},
+                    onAttachFile = {},
+                    onRunCommand = {},
+                    onPrefillDraft = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("dev").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Local machine").assertDoesNotExist()
+        compose.onNodeWithText("build").performClick()
+        compose.waitForIdle()
+        assertEquals("build", picked.get())
+    }
 }

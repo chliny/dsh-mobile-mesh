@@ -32,7 +32,7 @@ DeepSeek Harness puede ejecutar comandos y leer o escribir archivos en su host. 
 
 ## Compatibilidad y referencia del protocolo
 
-Actualmente compatible hasta DeepSeek Harness `v0.3.0-rc.3` (`d87fa15ef2`).
+Actualmente compatible hasta DeepSeek Harness `v0.3.0-rc.4` (`9e7a095561`).
 
 La app no supone capacidades por el número de versión: al conectar sondea las interfaces del Host para decidir si una capacidad está disponible y qué generación de interfaz usar, y sigue funcionando con Hosts antiguos.
 
@@ -42,7 +42,7 @@ Harness 0.3.0 lista las sesiones de origen `rewind` como sesiones normales, publ
 
 Harness 0.3.0-rc.2 añadió plazos propiedad del Host a las preguntas bloqueantes (un identificador `timeout` en la solicitud, observado con `userQuestions/watchTimeout` y desactivado con `userQuestions/holdTimeout`), y trasladó la creación de conversaciones laterales de `session/fork` a un complemento `sidechat` aparte.
 
-La app puede elegir un host de ejecución registrado para las llamadas de herramientas de una sesión nueva cuando el Host habilita el paquete opcional `client-ui-exec-host`; el Host gestiona la conexión SSH y el demonio remoto, y un Host sin el paquete simplemente oculta la opción.
+La app funciona con las dos generaciones del paquete opcional `client-ui-exec-host`. Un Host hasta 0.3.0-rc.3 permite que una sesión nueva elija un host de ejecución registrado para sus llamadas de herramientas. Desde 0.3.0-rc.4 la opción se basa en espacios de trabajo: al elegir un directorio en un host se crea allí el espacio de trabajo remoto, se inicia la sesión en él y el host fijado se muestra como solo lectura. El Host gestiona la conexión SSH y el demonio remoto, y un Host sin el paquete simplemente oculta la opción.
 
 El gestor de plugins también lista los conectores oficiales y, cuando el Host activa el paquete experimental Connectors, gestiona servidores MCP personalizados, los importa de otras herramientas y muestra las cuentas de los conectores; las páginas de autorización se abren dentro de la app mediante el mismo proxy Web del Host, y las entradas se ocultan cuando el Host no ofrece esos servicios.
 

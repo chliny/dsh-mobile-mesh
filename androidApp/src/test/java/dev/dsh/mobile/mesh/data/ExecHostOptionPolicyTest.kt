@@ -56,6 +56,18 @@ class ExecHostOptionPolicyTest {
     }
 
     @Test
+    fun `workspace failed keeps the host and directory it could not prepare`() {
+        val failure = ExecHostFailure.from(
+            RpcError(
+                code = "execHostOption/workspace-failed",
+                message = "read-only store",
+                details = details("""{"host":"dev","cwd":"/srv/app"}"""),
+            ),
+        )
+        assertEquals(ExecHostFailure.WorkspaceFailed("dev", "/srv/app"), failure)
+    }
+
+    @Test
     fun `unknown host and unrelated failures stay distinct`() {
         assertEquals(
             ExecHostFailure.UnknownHost,

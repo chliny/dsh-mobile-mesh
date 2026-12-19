@@ -32,7 +32,7 @@ O DeepSeek Harness pode executar comandos e ler ou escrever arquivos no host. N�
 
 ## Compatibilidade e referência do protocolo
 
-Atualmente compatível até DeepSeek Harness `v0.3.0-rc.3` (`d87fa15ef2`).
+Atualmente compatível até DeepSeek Harness `v0.3.0-rc.4` (`9e7a095561`).
 
 O app não presume capacidades pelo número de versão: ao conectar, sonda as interfaces do Host para decidir se uma capacidade está disponível e qual geração de interface usar, e continua funcionando com Hosts antigos.
 
@@ -42,7 +42,7 @@ O Harness 0.3.0 lista as sessões de origem `rewind` como sessões comuns, publi
 
 O Harness 0.3.0-rc.2 adicionou prazos pertencentes ao Host às perguntas bloqueantes (um identificador `timeout` na solicitação, observado por `userQuestions/watchTimeout` e desativado com `userQuestions/holdTimeout`), e moveu a criação de conversas laterais de `session/fork` para um plugin `sidechat` separado.
 
-O app pode escolher um host de execução registrado para as chamadas de ferramentas de uma nova sessão quando o Host habilita o pacote opcional `client-ui-exec-host`; o Host cuida da conexão SSH e do daemon remoto, e um Host sem o pacote apenas oculta a opção.
+O app funciona com as duas gerações do pacote opcional `client-ui-exec-host`. Um Host até 0.3.0-rc.3 permite que uma nova sessão escolha um host de execução registrado para suas chamadas de ferramentas. A partir de 0.3.0-rc.4 a opção é baseada em espaços de trabalho: escolher um diretório em um host cria ali o espaço de trabalho remoto, inicia a sessão nele e o host fixado passa a aparecer somente para leitura. O Host cuida da conexão SSH e do daemon remoto, e um Host sem o pacote apenas oculta a opção.
 
 O gerenciador de plugins também lista os conectores oficiais e, quando o Host ativa o pacote experimental Connectors, gerencia servidores MCP personalizados, importa-os de outras ferramentas e mostra as contas dos conectores; as páginas de autorização abrem no app pelo mesmo proxy Web do Host, e as entradas ficam ocultas quando o Host não oferece esses serviços.
 

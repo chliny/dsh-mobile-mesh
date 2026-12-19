@@ -1330,6 +1330,7 @@
     <string name="exec_host_refused_invalid">Host 拒绝了 %1$s 的这次选择。</string>
     <string name="exec_host_refused_alias_conflict">%1$s 的别名与另一个选择冲突。</string>
     <string name="exec_host_switch_failed">无法切换执行主机。</string>
+    <string name="exec_host_workspace_failed">无法在 %2$s 上准备工作区目录 %1$s。</string>
     <string name="exec_host_unknown">该执行主机已不在列表中。</string>
     <string name="exec_host_missing_dir">该执行主机上没有目录 %1$s。</string>
     <string name="exec_host_read_failed">无法读取 %1$s 上的目录。</string>

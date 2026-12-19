@@ -8,6 +8,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.EncodedImageAttachment
 import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionListing
 import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionSelection
 import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionState
+import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionWorkspace
 import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsImportPick
 import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsImportResult
 import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsImportSource
@@ -971,6 +972,10 @@ class DshApiClient(
      * `session/follow` generation's opening cursor: it pins the read to the same log cut, which
      * is what makes a page and the live tail joinable. There is no way to page without following
      * first, which is the substantive change from `session.history`.
+     *
+     * Legacy from `dsh-v0.3.0-rc.4`, which removed the alias: [sessionEvents] is the only
+     * history read there. Callers keep this only as the fallback for a Host whose
+     * `session/events` route is reported missing.
      */
     suspend fun sessionPage(request: SessionPageRequest): RpcResult<SessionPage> =
         callRequest("session/page", request)
@@ -1069,6 +1074,10 @@ class DshApiClient(
      *
      * The option is only offered when this reads back a host or a selection to return from; a
      * Host that leaves the bundle off answers the route with a structured 404.
+     *
+     * Legacy from `dsh-v0.3.0-rc.4`: the method is gone there, and the Host describes execution
+     * hosts through the `watchHosts` stream instead. Keep calling it first so an older Host keeps
+     * its Session-scoped picker.
      */
     suspend fun execHostOptionState(sessionId: String): RpcResult<ExecHostOptionState> =
         call("execHostOption/state", args { put("sessionId", JsonPrimitive(sessionId)) })
@@ -1089,6 +1098,9 @@ class DshApiClient(
      * `execHostOption/setSelection` — record the execution host and directory a Session's following
      * tool calls run on. The Host validates the host and checks the directory; the Session's local
      * working directory is unchanged.
+     *
+     * Legacy from `dsh-v0.3.0-rc.4`, which no longer lets a Session change its host: add a remote
+     * workspace with [execHostOptionCreateWorkspace] and start the Session in it instead.
      */
     suspend fun execHostOptionSetSelection(
         sessionId: String,
@@ -1100,9 +1112,29 @@ class DshApiClient(
         put("cwd", JsonPrimitive(cwd))
     })
 
-    /** `execHostOption/clearSelection` — record the local machine for the Session again. */
+    /**
+     * `execHostOption/clearSelection` — record the local machine for the Session again.
+     *
+     * Legacy from `dsh-v0.3.0-rc.4`, like [execHostOptionSetSelection].
+     */
     suspend fun execHostOptionClearSelection(sessionId: String): RpcResult<JsonElement> =
         call("execHostOption/clearSelection", args { put("sessionId", JsonPrimitive(sessionId)) })
+
+    /**
+     * `execHostOption/createWorkspace` — create (or find) the local placeholder workspace of one
+     * directory on an execution host (`dsh-v0.3.0-rc.4`).
+     *
+     * The returned path is a workspace like any folder: register it with `workspace/create` and
+     * start Sessions in it. The Host then records the host and directory on the Session, so the
+     * client never selects a host for an existing Session.
+     */
+    suspend fun execHostOptionCreateWorkspace(
+        handle: String,
+        cwd: String,
+    ): RpcResult<ExecHostOptionWorkspace> = call("execHostOption/createWorkspace", args {
+        put("handle", JsonPrimitive(handle))
+        put("cwd", JsonPrimitive(cwd))
+    })
 
     // ------------------------------------------------------------------ session terminals
 

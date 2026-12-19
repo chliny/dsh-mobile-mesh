@@ -51,6 +51,8 @@ internal data class ExecHostOptionModel(
     val currentLabel: String,
     val hosts: List<ExecHostOptionHost>,
     val busy: Boolean = false,
+    /** Whether the Host still offers returning this Session to the local machine (rc.3 only). */
+    val canClear: Boolean = true,
 )
 
 /** Localized copy for one execution-host failure; [hostName] names the host the action addressed. */
@@ -78,6 +80,8 @@ internal fun execHostFailureText(
                 else -> context.getString(R.string.exec_host_unavailable, host)
             }
         }
+        is ExecHostFailure.WorkspaceFailed ->
+            context.getString(R.string.exec_host_workspace_failed, failure.cwd.orEmpty(), host)
         is ExecHostFailure.Refused -> when {
             failure.host == null -> context.getString(R.string.exec_host_refused_local)
             failure.reason == "sessionLocked" -> context.getString(R.string.exec_host_refused_session_locked)
@@ -343,4 +347,3 @@ internal fun ExecHostDirectoryBrowser(
         }
     }
 }
-

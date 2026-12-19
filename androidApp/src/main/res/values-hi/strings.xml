@@ -1258,6 +1258,7 @@
     <string name="exec_host_refused_invalid">Host ने %1$s का यह चयन अस्वीकार किया।</string>
     <string name="exec_host_refused_alias_conflict">%1$s का उपनाम किसी अन्य चयन से टकराता है।</string>
     <string name="exec_host_switch_failed">निष्पादन होस्ट बदला नहीं जा सका।</string>
+    <string name="exec_host_workspace_failed">%2$s पर कार्यक्षेत्र फ़ोल्डर %1$s तैयार नहीं किया जा सका।</string>
     <string name="exec_host_unknown">निष्पादन होस्ट अब सूचीबद्ध नहीं है।</string>
     <string name="exec_host_missing_dir">निष्पादन होस्ट में %1$s निर्देशिका नहीं है।</string>
     <string name="exec_host_read_failed">%1$s पर निर्देशिकाएँ पढ़ी नहीं जा सकीं।</string>

@@ -1258,6 +1258,7 @@
     <string name="exec_host_refused_invalid">Host %1$s-এর এই নির্বাচন প্রত্যাখ্যান করেছে।</string>
     <string name="exec_host_refused_alias_conflict">%1$s-এর alias অন্য নির্বাচনের সাথে সংঘর্ষে আছে।</string>
     <string name="exec_host_switch_failed">এক্সিকিউশন হোস্ট বদলানো যায়নি।</string>
+    <string name="exec_host_workspace_failed">%2$s-এ ওয়ার্কস্পেস ফোল্ডার %1$s প্রস্তুত করা যায়নি।</string>
     <string name="exec_host_unknown">এক্সিকিউশন হোস্ট আর তালিকাভুক্ত নেই।</string>
     <string name="exec_host_missing_dir">এক্সিকিউশন হোস্টে %1$s ডিরেক্টরি নেই।</string>
     <string name="exec_host_read_failed">%1$s-এর ডিরেক্টরিগুলো পড়া যায়নি।</string>

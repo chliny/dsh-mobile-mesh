@@ -42,8 +42,11 @@ import kotlinx.serialization.json.jsonPrimitive
  * Harness 0.2.2 made the follow snapshot's background activation opt-in through
  * [SessionFollowRequest.activate] and let one `session/control` projection frame carry several
  * key changes for one committed event. [SessionControlFrame] accepts both the legacy single-key
- * frame and the multi-change frame; `session/page` remains accepted as the deprecated alias of
- * `session/events` and now also reports its inclusive `cursor`.
+ * frame and the multi-change frame.
+ *
+ * Harness 0.3.0-rc.4 removed the deprecated `session/page` alias: `session/events` is the only
+ * history read there. The client already prefers `session/events` and only falls back to
+ * `session/page` when a Host reports that exact route missing, so an older Host keeps paging.
  */
 
 /**
@@ -182,8 +185,9 @@ object SessionHistoryRecordSerializer : KSerializer<SessionHistoryRecord> {
  * Named arguments of `session/events` and its legacy alias `session/page`.
  *
  * For pagination joined to a live follow, [throughSeq] must be the follow opening cursor.
- * Current Hosts also accept its omission on `session/events` to read the current tail; legacy
- * `session/page` requires it. `-1` denotes an empty log, not an unspecified cursor.
+ * Current Hosts also accept its omission on `session/events` to read the current tail; the
+ * legacy `session/page` (removed in 0.3.0-rc.4) requires it. `-1` denotes an empty log, not an
+ * unspecified cursor.
  */
 @Serializable
 data class SessionPageRequest(
@@ -226,7 +230,7 @@ data class SessionFollowRequest(
     @SerialName("address") val address: SessionAddress,
     @SerialName("maxMessages") val maxMessages: Int? = null,
     @SerialName("assistantStream") val assistantStream: Boolean? = null,
-    /** Turn-aligned opening history window with the same policy used by `session/page`. */
+    /** Turn-aligned opening history window with the same policy used by history pages. */
     @SerialName("turnWindow") val turnWindow: SessionTurnWindow? = null,
     /**
      * Ask the Host to resume this prepared Session in the background after the opening snapshot.

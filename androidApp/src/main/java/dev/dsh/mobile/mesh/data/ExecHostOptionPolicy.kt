@@ -24,8 +24,11 @@ sealed interface ExecHostFailure {
     /** The execution host or a required Host service is unavailable. */
     data class Unavailable(val host: String?, val reason: String?) : ExecHostFailure
 
-    /** The Host refused the selection (such as a Session that has used worktrees). */
+    /** The Host refused the selection (such as a Session that has used worktrees). Legacy rc.3 hosts only. */
     data class Refused(val host: String?, val reason: String?) : ExecHostFailure
+
+    /** The Host could not create the local workspace directory for [cwd] on [host] (rc.4). */
+    data class WorkspaceFailed(val host: String?, val cwd: String?) : ExecHostFailure
 
     /** Anything else; the Host's or carrier's own text. */
     data class Other(val message: String) : ExecHostFailure
@@ -40,6 +43,8 @@ sealed interface ExecHostFailure {
                 .let { Unavailable(it?.host, it?.reason) }
             "execHostOption/refused" -> details<ExecHostOptionFailureDetails>(error)
                 .let { Refused(it?.host, it?.reason) }
+            "execHostOption/workspace-failed" -> details<ExecHostOptionFailureDetails>(error)
+                .let { WorkspaceFailed(it?.host, it?.cwd) }
             else -> Other(error.message)
         }
 

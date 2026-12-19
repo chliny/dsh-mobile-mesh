@@ -1267,6 +1267,7 @@
     <string name="exec_host_refused_invalid">Host отклонил этот выбор для %1$s.</string>
     <string name="exec_host_refused_alias_conflict">Псевдоним %1$s конфликтует с другим выбором.</string>
     <string name="exec_host_switch_failed">Не удалось сменить хост выполнения.</string>
+    <string name="exec_host_workspace_failed">Не удалось подготовить папку рабочей области %1$s на %2$s.</string>
     <string name="exec_host_unknown">Хост выполнения больше не в списке.</string>
     <string name="exec_host_missing_dir">На хосте выполнения нет каталога %1$s.</string>
     <string name="exec_host_read_failed">Не удалось прочитать каталоги на %1$s.</string>

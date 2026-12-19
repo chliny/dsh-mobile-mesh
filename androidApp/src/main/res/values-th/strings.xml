@@ -1258,6 +1258,7 @@
     <string name="exec_host_refused_invalid">Host ปฏิเสธการเลือก %1$s นี้</string>
     <string name="exec_host_refused_alias_conflict">นามแฝงของ %1$s ขัดแย้งกับการเลือกอื่น</string>
     <string name="exec_host_switch_failed">ไม่สามารถเปลี่ยนโฮสต์การทำงานได้</string>
+    <string name="exec_host_workspace_failed">ไม่สามารถเตรียมโฟลเดอร์เวิร์กสเปซ %1$s บน %2$s ได้</string>
     <string name="exec_host_unknown">โฮสต์การทำงานไม่อยู่ในรายการแล้ว</string>
     <string name="exec_host_missing_dir">โฮสต์การทำงานไม่มีไดเรกทอรี %1$s</string>
     <string name="exec_host_read_failed">ไม่สามารถอ่านไดเรกทอรีบน %1$s ได้</string>

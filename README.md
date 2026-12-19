@@ -93,7 +93,7 @@ DeepSeek Harness can execute commands and read or write files on its host. Any c
 
 ## Compatibility and protocol baseline
 
-Currently compatible up to DeepSeek Harness `v0.3.0-rc.3` (`d87fa15ef2`).
+Currently compatible up to DeepSeek Harness `v0.3.0-rc.4` (`9e7a095561`).
 
 The app does not assume capabilities from a version number: on connection it probes the Host's interfaces to decide whether a capability is available and which generation of interface to use, and it keeps working with older Hosts.
 
@@ -103,7 +103,7 @@ Harness 0.3.0 lists a `rewind` Session origin like an ordinary Session, publishe
 
 Harness 0.3.0-rc.2 added Host-owned deadlines to blocking questions (a `timeout` handle on the request, observed through `userQuestions/watchTimeout` and disabled with `userQuestions/holdTimeout`), and moved side-conversation creation out of `session/fork` into a separate `sidechat` plugin.
 
-The app can choose a registered execution host for a new Session's tool calls when the Host enables the opt-in `client-ui-exec-host` bundle; the Host owns the SSH connection and remote daemon, and a Host without the bundle simply hides the option.
+The app works with both generations of the opt-in `client-ui-exec-host` bundle. A Host through 0.3.0-rc.3 lets a new Session choose a registered execution host for its tool calls. From 0.3.0-rc.4 the option is workspace-based: picking a directory on a host creates the remote workspace there, starts the Session in it, and the fixed host is shown read-only afterwards. The Host owns the SSH connection and remote daemon, and a Host without the bundle simply hides the option.
 
 The plugin manager also lists the official connectors and, when the Host enables the experimental Connectors bundle, manages custom MCP servers, imports them from other tools, and shows connector accounts; authorization pages open in the app through the same Host Web proxy, and entries are hidden when the Host does not provide those services.
 

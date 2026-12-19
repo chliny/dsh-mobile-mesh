@@ -318,11 +318,27 @@ data class PendingApproval(
 )
 
 /** A pending ask_user_question batch (a plan review rides the same channel via its intent). */
+/** Which execution-host option the connected Host serves. */
+enum class ExecHostApiMode {
+    /** Neither generation answered: the opt-in bundle is off, or the Host has no such route. */
+    UNSUPPORTED,
+    /** Through `dsh-v0.3.0-rc.3`: one Session's hosts and its committed selection. */
+    SESSION_SELECTION,
+    /**
+     * From `dsh-v0.3.0-rc.4`: a host-scoped list and remote workspace creation.
+     *
+     * A Session's host is fixed when it starts in a workspace, so there is nothing here to
+     * select for an existing Session; [ExecHostOptionView.selection] stays null.
+     */
+    REMOTE_WORKSPACE,
+}
+
 /** The open Session's execution hosts and committed selection, as the Host last described them. */
 data class ExecHostOptionView(
     val sessionId: String,
     val hosts: List<ExecHostOptionHost>,
     val selection: ExecHostOptionSelection?,
+    val apiMode: ExecHostApiMode = ExecHostApiMode.SESSION_SELECTION,
 )
 
 /**
@@ -667,6 +683,13 @@ class SessionStore @Inject constructor(
     private val _hostInfo = MutableStateFlow<HostDescription?>(null)
     val hostInfo: StateFlow<HostDescription?> = _hostInfo.asStateFlow()
 
+    /**
+     * Identity of the connected Host, for keys scoped to one deployment such as the new-session
+     * draft scope. Null while no generation has reported one.
+     */
+    val connectedHostId: String?
+        get() = connectionManager.state.value.host?.id ?: connectionHostId
+
     private val _connectionError = MutableStateFlow<String?>(null)
     val connectionError: StateFlow<String?> = _connectionError.asStateFlow()
 
@@ -853,6 +876,11 @@ class SessionStore @Inject constructor(
     private var execHostConnectJob: Job? = null
     private var execHostOptionSerial = 0L
     private var execHostUnsupportedGeneration: String? = null
+    /** Which generation of the option the connected Host answers, once a probe has told. */
+    private var execHostApiMode = ExecHostApiMode.UNSUPPORTED
+    /** Last host list the rc.4 `watchHosts` stream sent; empty in the legacy mode. */
+    private var execHostHosts: List<ExecHostOptionHost> = emptyList()
+    private var execHostHostsJob: Job? = null
 
     // Open-session fold state.
     private var currentId: String? = null
@@ -889,9 +917,10 @@ class SessionStore @Inject constructor(
     /**
      * The open session's follow cursor: the log cut its current stream generation opened at.
      *
-     * `session/page` will not answer without it. Paging is pinned to the same cut the live tail
-     * started from, which is what lets an older page and the streaming tail be joined without a
-     * gap — so a page requested before the snapshot arrives has nothing to send and is skipped.
+     * A history page is pinned to it (the legacy `session/page` requires it outright). Paging is
+     * pinned to the same cut the live tail started from, which is what lets an older page and the
+     * streaming tail be joined without a gap — so a page requested before the snapshot arrives has
+     * nothing to send and is skipped.
      */
     private var followCursor: Int? = null
     /** Increments whenever a new follow opening supersedes in-flight history-page requests. */
@@ -2368,6 +2397,10 @@ class SessionStore @Inject constructor(
         execHostConnectJob = null
         execHostOptionSerial++
         execHostUnsupportedGeneration = null
+        execHostHostsJob?.cancel()
+        execHostHostsJob = null
+        execHostApiMode = ExecHostApiMode.UNSUPPORTED
+        execHostHosts = emptyList()
         _execHostOption.value = null
         _execHostConnection.value = null
         synchronized(lock) {
@@ -3181,7 +3214,7 @@ class SessionStore @Inject constructor(
             currentOldestSeq = currentEvents.firstOrNull()?.seq,
         )
 
-    /** Fetch a missing reading anchor from the authoritative session/page after follow opens. */
+    /** Fetch a missing reading anchor from the authoritative history page after follow opens. */
     suspend fun loadOlderForReadingPosition(sessionId: String) {
         if (awaitFollowCursor(sessionId, 10_000L) == null) return
         if (currentSessionId.value == sessionId && synchronized(lock) { currentHasMore }) loadOlder(sessionId)
@@ -4863,30 +4896,103 @@ class SessionStore @Inject constructor(
     /**
      * Read the Host's execution-host option for one Session.
      *
-     * A missing route is the Host saying the opt-in bundle is off: it is recorded for this
-     * connection so later Sessions skip the read, and the option stays hidden. Any other failure
-     * hides the option too, matching the Web client, whose initial read has no surface to report in.
+     * The option has two wire generations, and the client picks one from a safe read, never from a
+     * version string. `execHostOption/state` is the rc.3 form: it describes this Session's hosts
+     * and committed selection. When that route is missing (the structured missing-route answer
+     * only), the rc.4 `watchHosts` stream is opened instead; it is host-scoped and creates
+     * nothing. A Host that exports neither is recorded for this connection so later Sessions skip
+     * the read, and the option stays hidden. Any other failure hides the option too, matching the
+     * Web client, whose initial read has no surface to report in.
      */
     private suspend fun refreshExecHostOption(sessionId: String) {
-        val api = apiOrNull() ?: return
         val generation = connectionManager.generation ?: return
         if (execHostUnsupportedGeneration == generation.clientId) return
+        if (execHostApiMode == ExecHostApiMode.REMOTE_WORKSPACE) {
+            synchronized(lock) {
+                if (currentSessionId.value != sessionId) return
+                _execHostOption.value = ExecHostOptionView(
+                    sessionId = sessionId,
+                    hosts = execHostHosts,
+                    selection = null,
+                    apiMode = ExecHostApiMode.REMOTE_WORKSPACE,
+                )
+            }
+            return
+        }
+        val api = apiOrNull() ?: return
         val serial = ++execHostOptionSerial
         when (val result = api.execHostOptionState(sessionId)) {
             is RpcResult.Ok -> synchronized(lock) {
                 if (serial != execHostOptionSerial) return
                 if (currentSessionId.value != sessionId || connectionManager.generation !== generation) return
-                _execHostOption.value = ExecHostOptionView(sessionId, result.value.hosts, result.value.selection)
+                execHostApiMode = ExecHostApiMode.SESSION_SELECTION
+                _execHostOption.value = ExecHostOptionView(
+                    sessionId = sessionId,
+                    hosts = result.value.hosts,
+                    selection = result.value.selection,
+                    apiMode = ExecHostApiMode.SESSION_SELECTION,
+                )
             }
             is RpcResult.Err -> {
-                if (result.error.code == "capability-unavailable") {
-                    execHostUnsupportedGeneration = generation.clientId
+                // Only a named missing Remote export selects the other generation. A timeout,
+                // an access refusal, or any other failure is not evidence that it is absent.
+                if (missingUnaryRemoteEndpoint(result.error, "execHostOption/state")) {
+                    startExecHostHostsWatch()
                 }
                 synchronized(lock) {
-                    if (serial == execHostOptionSerial && currentSessionId.value == sessionId) {
+                    // The watch may already have published the rc.4 view; never clear it here.
+                    if (serial == execHostOptionSerial && currentSessionId.value == sessionId &&
+                        _execHostOption.value?.apiMode != ExecHostApiMode.REMOTE_WORKSPACE
+                    ) {
                         _execHostOption.value = null
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * Follow the rc.4 `watchHosts` stream, the safe read that identifies the workspace-based
+     * option.
+     *
+     * The first list switches the store to [ExecHostApiMode.REMOTE_WORKSPACE]. A Host that does
+     * not export the stream is recorded as unsupported for this generation, so the option stays
+     * hidden without another probe; any other stream failure only hides it.
+     */
+    private fun startExecHostHostsWatch() {
+        val generation = connectionManager.generation ?: return
+        if (execHostHostsJob != null) return
+        if (execHostUnsupportedGeneration == generation.clientId) return
+        execHostHostsJob = scope.launch {
+            try {
+                generation.mux.execHostOptionWatchHosts().collect { hosts ->
+                    if (connectionManager.generation !== generation) return@collect
+                    execHostApiMode = ExecHostApiMode.REMOTE_WORKSPACE
+                    execHostHosts = hosts
+                    synchronized(lock) {
+                        val sessionId = currentSessionId.value ?: return@synchronized
+                        _execHostOption.value = ExecHostOptionView(
+                            sessionId = sessionId,
+                            hosts = hosts,
+                            selection = null,
+                            apiMode = ExecHostApiMode.REMOTE_WORKSPACE,
+                        )
+                    }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (connectionManager.generation !== generation) return@launch
+                // A closed mux or an undecodable item ends this stream like a business failure:
+                // hide the option, and record absence only from the structured missing-route answer.
+                val error = (failure as? RemoteStreamException)?.error
+                if (error != null && missingUnaryRemoteEndpoint(error, "execHostOption/watchHosts")) {
+                    execHostUnsupportedGeneration = generation.clientId
+                    execHostApiMode = ExecHostApiMode.UNSUPPORTED
+                }
+                synchronized(lock) { _execHostOption.value = null }
+            } finally {
+                if (connectionManager.generation === generation) execHostHostsJob = null
             }
         }
     }
@@ -4972,6 +5078,38 @@ class SessionStore @Inject constructor(
                 null
             }
             is RpcResult.Err -> ExecHostFailure.from(result.error)
+        }
+    }
+
+    /**
+     * Create (or find) the workspace of one directory on an execution host and register it.
+     *
+     * `dsh-v0.3.0-rc.4` replaced the per-Session selection with this: the returned workspace's
+     * Sessions run their tool calls on that host, and the Host records the host and directory
+     * when each Agent starts. The caller starts a Session in the returned workspace.
+     *
+     * @return the registered workspace, or null on failure (already reported).
+     */
+    suspend fun createRemoteWorkspace(handle: String, cwd: String): WorkspaceRow? {
+        val api = apiOrNull() ?: return null
+        val workspace = when (val created = api.execHostOptionCreateWorkspace(handle, cwd)) {
+            is RpcResult.Ok -> created.value
+            is RpcResult.Err -> {
+                setConnectionError(created.error.message)
+                return null
+            }
+        }
+        return when (val registered = api.workspaceCreate(WorkspaceCreateRequest(workspace.path))) {
+            is RpcResult.Ok -> {
+                // workspace/create is the same mutation used by the web client. Apply its value
+                // immediately; workspace/follow remains authoritative and will reconcile the row.
+                upsertWorkspace(registered.value.workspace)
+                registered.value.workspace.toRow()
+            }
+            is RpcResult.Err -> {
+                setConnectionError(registered.error.message)
+                null
+            }
         }
     }
 

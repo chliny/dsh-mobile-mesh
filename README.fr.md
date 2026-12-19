@@ -32,7 +32,7 @@ DeepSeek Harness peut exécuter des commandes et lire ou écrire des fichiers su
 
 ## Compatibilité et référence du protocole
 
-Actuellement compatible jusqu'à DeepSeek Harness `v0.3.0-rc.3` (`d87fa15ef2`).
+Actuellement compatible jusqu'à DeepSeek Harness `v0.3.0-rc.4` (`9e7a095561`).
 
 L'app ne présume pas des capacités d'après un numéro de version : à la connexion, elle sonde les interfaces du Host pour décider si une capacité est disponible et quelle génération d'interface utiliser, et continue de fonctionner avec les Hosts anciens.
 
@@ -42,7 +42,7 @@ Harness 0.3.0 liste les sessions d’origine `rewind` comme des sessions ordinai
 
 Harness 0.3.0-rc.2 a ajouté aux questions bloquantes une échéance détenue par le Host (un identifiant `timeout` sur la requête, observable via `userQuestions/watchTimeout` et désactivable avec `userQuestions/holdTimeout`), et a déplacé la création des conversations latérales de `session/fork` vers un greffon `sidechat` distinct.
 
-L’app peut choisir un hôte d’exécution enregistré pour les appels d’outils d’une nouvelle session lorsque le Host active le bundle facultatif `client-ui-exec-host` ; le Host gère la connexion SSH et le démon distant, et un Host sans le bundle masque simplement l’option.
+L’app fonctionne avec les deux générations du bundle facultatif `client-ui-exec-host`. Jusqu’à 0.3.0-rc.3, un Host permet à une nouvelle session de choisir un hôte d’exécution enregistré pour ses appels d’outils. Depuis 0.3.0-rc.4, l’option repose sur les espaces de travail : choisir un dossier sur un hôte y crée l’espace de travail distant, démarre la session dedans, puis l’hôte fixé s’affiche en lecture seule. Le Host gère la connexion SSH et le démon distant, et un Host sans le bundle masque simplement l’option.
 
 Le gestionnaire de plugins liste aussi les connecteurs officiels et, lorsque le Host active le paquet expérimental Connectors, gère les serveurs MCP personnalisés, les importe depuis d’autres outils et affiche les comptes des connecteurs ; les pages d’autorisation s’ouvrent dans l’app via le même proxy Web du Host, et les entrées sont masquées lorsque le Host ne fournit pas ces services.
 

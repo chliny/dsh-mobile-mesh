@@ -1269,6 +1269,7 @@
     <string name="exec_host_refused_invalid">Le Host a refusé ce choix pour %1$s.</string>
     <string name="exec_host_refused_alias_conflict">L’alias de %1$s entre en conflit avec un autre choix.</string>
     <string name="exec_host_switch_failed">Impossible de changer l’hôte d’exécution.</string>
+    <string name="exec_host_workspace_failed">Impossible de préparer le dossier d’espace de travail %1$s sur %2$s.</string>
     <string name="exec_host_unknown">L’hôte d’exécution n’est plus répertorié.</string>
     <string name="exec_host_missing_dir">L’hôte d’exécution n’a pas de dossier %1$s.</string>
     <string name="exec_host_read_failed">Impossible de lire les dossiers sur %1$s.</string>

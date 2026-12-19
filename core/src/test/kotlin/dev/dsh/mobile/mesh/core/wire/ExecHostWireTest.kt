@@ -1,8 +1,10 @@
 package dev.dsh.mobile.mesh.core.wire
 
 import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionConnectProgress
+import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionFailureDetails
 import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionListing
 import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionState
+import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionWorkspace
 import dev.dsh.mobile.mesh.core.wire.dto.workingDirectoryHostOf
 import java.io.InputStream
 import kotlinx.coroutines.async
@@ -96,6 +98,35 @@ class ExecHostWireTest {
         assertEquals(setOf("sessionId"), clear.args().keys)
     }
 
+    @Test
+    fun `create workspace names the host and directory and decodes the local placeholder`() = runTest {
+        val transport = RecordingTransport()
+        DshApiClient(transport).execHostOptionCreateWorkspace("dev", "/srv/app")
+        assertEquals("/api/execHostOption/createWorkspace", transport.path)
+        assertEquals(setOf("handle", "cwd"), transport.args().keys)
+        assertEquals("dev", transport.args()["handle"]!!.jsonPrimitive.content)
+        assertEquals("/srv/app", transport.args()["cwd"]!!.jsonPrimitive.content)
+
+        val workspace = decodeFromString<ExecHostOptionWorkspace>(
+            """{"path":"/home/me/.dsh/workspaces/0123456789abcdef/app"}""",
+        )
+        assertEquals("/home/me/.dsh/workspaces/0123456789abcdef/app", workspace.path)
+    }
+
+    @Test
+    fun `workspace failed details keep the host and directory the Host named`() {
+        val details = decodeFromString<ExecHostOptionFailureDetails>(
+            """{"host":"dev","cwd":"/srv/app"}""",
+        )
+        assertEquals("dev", details.host)
+        assertEquals("/srv/app", details.cwd)
+        // The legacy refused payload has a null host and no cwd; both stay optional.
+        val legacy = decodeFromString<ExecHostOptionFailureDetails>("""{"host":null,"reason":"sessionLocked"}""")
+        assertNull(legacy.host)
+        assertNull(legacy.cwd)
+        assertEquals("sessionLocked", legacy.reason)
+    }
+
     private class FakeChannel(private val receiver: WsChannelSink) : WsChannel("ws://localhost/unused", OkHttpClient(), receiver) {
         val sent = mutableListOf<String>()
         override fun start() { receiver.onOpen() }
@@ -129,6 +160,26 @@ class ExecHostWireTest {
         assertEquals(ExecHostOptionConnectProgress.Log(line = "warning: slow"), items[1])
         assertEquals("future-kind", items[2].kind)
         assertEquals("done", (items[3] as ExecHostOptionConnectProgress.Log).line)
+        mux.close()
+    }
+
+    @Test
+    fun `watch hosts opens the mux without arguments and decodes each list`() = runTest {
+        lateinit var channel: FakeChannel
+        val mux = RemoteStreamMux(channelFactory = { sink -> FakeChannel(sink).also { channel = it } })
+        mux.start()
+        val collector = async { mux.execHostOptionWatchHosts().take(2).toList() }
+        testScheduler.runCurrent()
+        val opened = Json.parseToJsonElement(channel.sent.first()).jsonObject
+        assertEquals("execHostOption/watchHosts", opened["endpoint"]!!.jsonPrimitive.content)
+        assertTrue(opened["payload"]!!.jsonObject["args"]!!.jsonObject.isEmpty())
+        val streamId = opened["streamId"]!!.jsonPrimitive.content
+        channel.receive("""{"type":"item","streamId":"$streamId","value":[{"handle":"dev","displayName":"dev"}]}""")
+        channel.receive("""{"type":"item","streamId":"$streamId","value":[]}""")
+        testScheduler.runCurrent()
+        val lists = collector.await()
+        assertEquals("dev", lists[0].single().handle)
+        assertTrue(lists[1].isEmpty())
         mux.close()
     }
 

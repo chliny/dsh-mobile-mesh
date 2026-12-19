@@ -1258,6 +1258,7 @@
     <string name="exec_host_refused_invalid">Host نے %1$s کے اس انتخاب سے انکار کیا۔</string>
     <string name="exec_host_refused_alias_conflict">%1$s کا عرفی نام کسی اور انتخاب سے متصادم ہے۔</string>
     <string name="exec_host_switch_failed">ایگزیکیوشن ہوسٹ تبدیل نہیں ہو سکا۔</string>
+    <string name="exec_host_workspace_failed">%2$s پر ورک اسپیس فولڈر %1$s تیار نہیں ہو سکا۔</string>
     <string name="exec_host_unknown">ایگزیکیوشن ہوسٹ اب فہرست میں نہیں ہے۔</string>
     <string name="exec_host_missing_dir">ایگزیکیوشن ہوسٹ میں %1$s ڈائریکٹری نہیں ہے۔</string>
     <string name="exec_host_read_failed">%1$s پر ڈائریکٹریاں پڑھی نہیں جا سکیں۔</string>

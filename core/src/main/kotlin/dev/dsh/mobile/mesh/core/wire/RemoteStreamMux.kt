@@ -3,6 +3,7 @@ package dev.dsh.mobile.mesh.core.wire
 import dev.dsh.mobile.mesh.core.wire.dto.ConnectorAccountsView
 import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsCustomServersList
 import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionConnectProgress
+import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionHost
 import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionTimeoutEvent
 import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionWaitRemaining
 import dev.dsh.mobile.mesh.core.wire.dto.RemoteStreamClientMessage
@@ -19,6 +20,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -401,6 +403,19 @@ class RemoteStreamMux(
         openStream("execHostOption/connect", JsonObject(mapOf(
             "handle" to kotlinx.serialization.json.JsonPrimitive(handle),
         ))).map { decodeFromJsonElement(ExecHostOptionConnectProgress.serializer(), it) }
+
+    /**
+     * `execHostOption/watchHosts` — the execution hosts a person can choose
+     * (`dsh-v0.3.0-rc.4`).
+     *
+     * The stream emits the list now and again after every registration, removal,
+     * or service load. It is host-scoped and reads no Session, so it is safe to
+     * open as a capability probe: a Host that does not run the bundle fails it
+     * with the structured missing-route error, which callers read as absence.
+     */
+    fun execHostOptionWatchHosts(): Flow<List<ExecHostOptionHost>> =
+        openStream("execHostOption/watchHosts")
+            .map { decodeFromJsonElement(ListSerializer(ExecHostOptionHost.serializer()), it) }
 
     /**
      * `connectors/watchServers` — the profile's custom MCP servers and the revision a change names.

@@ -171,7 +171,8 @@ internal fun CommandSheet(
                 label = stringResource(R.string.exec_host_option),
                 value = host.label,
                 options = buildList {
-                    add(null to stringResource(R.string.exec_host_local))
+                    // rc.4 fixes the host when the Session starts, so there is nothing to clear.
+                    if (host.canClear) add(null to stringResource(R.string.exec_host_local))
                     host.hosts.forEach { add(it.handle to it.displayName) }
                 },
                 onSelect = { handle ->

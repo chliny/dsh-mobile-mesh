@@ -33,7 +33,7 @@ DeepSeek Harness 可以在主机上执行命令和读写文件。请优先使用
 
 ## 兼容版本与协议基线
 
-当前兼容至 DeepSeek Harness `v0.3.0-rc.3`（`d87fa15ef2`）。
+当前兼容至 DeepSeek Harness `v0.3.0-rc.4`（`9e7a095561`）。
 
 App 不按版本号假定能力，而是在连接时探测 Host 的接口，据此判断某项能力是否可用、该用哪一代接口，并继续兼容旧 Host。
 
@@ -43,7 +43,7 @@ Harness 0.3.0 把 `rewind` 来源的会话当作普通会话列出，发布 `age
 
 Harness 0.3.0-rc.2 为阻塞式提问加入了由 Host 持有的超时（请求上的 `timeout` 句柄，通过 `userQuestions/watchTimeout` 观察、`userQuestions/holdTimeout` 取消），并把侧边会话的创建从 `session/fork` 移到了单独的 `sidechat` 插件。
 
-Host 启用可选的 `client-ui-exec-host` bundle 时，app 可为新会话的工具调用选择一台已注册的执行主机；SSH 连接与远端执行服务由 Host 负责，未启用该 bundle 的 Host 只是隐藏这个选项。
+App 兼容可选 `client-ui-exec-host` bundle 的两代接口。0.3.0-rc.3 及更早的 Host 允许为新会话的工具调用选择一台已注册的执行主机；从 0.3.0-rc.4 起改为按工作区组织：选择主机上的目录时会创建对应的远端工作区，并在其中启动会话，之后主机只读显示且不可切换。SSH 连接与远端执行服务由 Host 负责，未启用该 bundle 的 Host 只是隐藏这个选项。
 
 插件管理页还会列出官方连接器，并在 Host 启用实验性的 Connectors 插件时管理自定义 MCP 服务器、从其他工具导入配置并显示连接器账号；授权页通过同样的 Host Web 代理在 app 内打开，Host 未提供这些服务时相关入口会隐藏。
 

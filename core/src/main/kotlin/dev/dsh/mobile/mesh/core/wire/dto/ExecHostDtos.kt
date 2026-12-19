@@ -26,8 +26,22 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Execution-host option DTOs, ported from `packages/experimental/client-ui-exec-host/src/types.ts`
- * (harness 0.3.0, tag `dsh-v0.3.0-rc.3`). The feature ships as an opt-in profile bundle, so every
+ * (harness 0.3.0, tag `dsh-v0.3.0-rc.4`). The feature ships as an opt-in profile bundle, so every
  * read here can answer 404 on a Host that leaves it off.
+ *
+ * The `execHostOption` namespace has two generations on the wire:
+ *
+ * - Through `dsh-v0.3.0-rc.3` it described one Session: `state` returned the hosts and that
+ *   Session's committed selection, and `setSelection` / `clearSelection` moved it. Those three
+ *   methods are gone from rc.4 Hosts, but [ExecHostOptionState], [ExecHostOptionSelection] and the
+ *   legacy failure codes stay here so an older Host keeps working.
+ * - From `dsh-v0.3.0-rc.4` it serves remote workspaces instead: `watchHosts` follows the listed
+ *   hosts, `connect` and `listDirectories` browse one, and `createWorkspace` turns a directory on
+ *   a host into a local placeholder workspace. A Session started in that workspace runs its tool
+ *   calls on the host, and the read-only `workingDirectoryHost` projection reports where.
+ *
+ * The client tells the generations apart by the structured missing-route answer of a safe read,
+ * never by a product version string.
  */
 
 /** One execution host a Session's tool calls can run on; the local machine is never listed. */
@@ -39,7 +53,12 @@ data class ExecHostOptionHost(
     @SerialName("displayName") val displayName: String,
 )
 
-/** The execution host and directory one Session's tool calls run on. */
+/**
+ * The execution host and directory one Session's tool calls run on.
+ *
+ * Returned by the legacy `execHostOption/state` and `setSelection` only; rc.4 reports the
+ * committed value through the `workingDirectoryHost` projection instead.
+ */
 @Serializable
 data class ExecHostOptionSelection(
     /** Handle of an [ExecHostOptionHost]. */
@@ -76,13 +95,26 @@ data class ExecHostOptionListing(
     @SerialName("truncated") val truncated: Boolean = false,
 )
 
-/** What the option shows for one Session. */
+/** What the option shows for one Session on a Host through `dsh-v0.3.0-rc.3`. */
 @Serializable
 data class ExecHostOptionState(
     /** Execution hosts the Session's tool calls can run on, in registration order. */
     @SerialName("hosts") val hosts: List<ExecHostOptionHost> = emptyList(),
     /** The Session's selection, or null while its tool calls run on the local machine. */
     @SerialName("selection") val selection: ExecHostOptionSelection? = null,
+)
+
+/**
+ * The workspace of one directory on an execution host (`execHostOption/createWorkspace`).
+ *
+ * [path] is an absolute local directory that stands for the remote one. It is registered with
+ * `workspace/create` like any folder, and each Session started in that workspace runs on the
+ * host: the Host records the host and directory when its Agent is created.
+ */
+@Serializable
+data class ExecHostOptionWorkspace(
+    /** Absolute local placeholder directory the workspace registry adopts. */
+    @SerialName("path") val path: String,
 )
 
 /**
@@ -147,13 +179,21 @@ object ExecHostOptionConnectProgressSerializer : KSerializer<ExecHostOptionConne
     }
 }
 
-/** Details of `execHostOption/unavailable` or `execHostOption/refused`: whom, and why. */
+/**
+ * Details of `execHostOption/unavailable`, the legacy `execHostOption/refused`, or
+ * `execHostOption/workspace-failed`: whom, and why.
+ */
 @Serializable
 data class ExecHostOptionFailureDetails(
-    /** Execution host handle, or null when the failure is about the local machine / no host. */
+    /**
+     * Execution host handle. rc.4 always names one; the legacy `refused` reported null for a
+     * return to the local machine.
+     */
     @SerialName("host") val host: String? = null,
     /** Stable reason id; the UI localizes recovery guidance from it. */
     @SerialName("reason") val reason: String? = null,
+    /** Directory on the execution host the workspace could not be created for (`workspace-failed`). */
+    @SerialName("cwd") val cwd: String? = null,
 )
 
 /** Details of `execHostOption/not-a-directory`: the missing path and its parent as the host spells it. */
@@ -168,7 +208,8 @@ data class ExecHostOptionMissingDirectoryDetails(
  * The non-local execution host an open Session's following tool calls target, from the
  * `workingDirectoryHost` Session projection (`{ id, cwd } | null`). The projection is registered by
  * the working-directory service on every Host, so it exists even when the execution-host bundle is
- * off; `null` (or absence on an older Host) means the local machine.
+ * off; `null` (or absence on an older Host) means the local machine. It is excluded from Session
+ * summaries, so only an open Session's projection values carry it.
  */
 @Serializable
 data class WorkingDirectoryHost(
