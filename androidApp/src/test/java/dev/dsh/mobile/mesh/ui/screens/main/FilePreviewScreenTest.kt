@@ -1,7 +1,10 @@
 package dev.dsh.mobile.mesh.ui.screens.main
 
+import java.util.Base64
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -26,6 +29,22 @@ class FilePreviewScreenTest {
             "https://cdn.example.com/logo.svg?signature=abc#icon",
             dev.dsh.mobile.mesh.ui.components.markdownImagePath("https://cdn.example.com/logo.svg?signature=abc#icon"),
         )
+    }
+
+    @Test
+    fun `embedded svg markup becomes a data image but code samples stay intact`() {
+        val svg = "<svg width=\"10\" height=\"10\"><title>red box</title><rect width=\"10\" height=\"10\"/></svg>"
+        val converted = dev.dsh.mobile.mesh.ui.components.markdownHtmlAsMarkdown("before $svg after")
+        val match = Regex("!\\[red box]\\((data:image/svg\\+xml;base64,[^)]+)\\)").find(converted)
+        assertNotNull(converted, match)
+        assertTrue(converted.startsWith("before !["))
+        assertTrue(converted.endsWith(" after"))
+        assertArrayEquals(
+            svg.toByteArray(),
+            Base64.getDecoder().decode(match!!.groupValues[1].removePrefix("data:image/svg+xml;base64,")),
+        )
+        assertEquals("```html\n$svg\n```", dev.dsh.mobile.mesh.ui.components.markdownHtmlAsMarkdown("```html\n$svg\n```"))
+        assertEquals("use `$svg` here", dev.dsh.mobile.mesh.ui.components.markdownHtmlAsMarkdown("use `$svg` here"))
     }
 
     @Test

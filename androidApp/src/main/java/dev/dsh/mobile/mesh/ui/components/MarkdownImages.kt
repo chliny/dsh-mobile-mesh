@@ -51,6 +51,14 @@ internal fun markdownImagePath(source: String): String? {
     return cleaned.substringBefore('#').substringBefore('?').takeIf { it.isNotBlank() }
 }
 
+/** Base64 `data:` URL for SVG bytes; the Markdown image transformer decodes this same form. */
+internal fun svgDataUrl(bytes: ByteArray): String =
+    "data:image/svg+xml;base64,${java.util.Base64.getEncoder().encodeToString(bytes)}"
+
+private val SVG_ELEMENT = Regex("<svg\\b[^>]*>.*?</svg>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+private val SVG_TITLE = Regex("<title\\b[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+private val HTML_TAG = Regex("<[^>]*>")
+private val WHITESPACE_RUN = Regex("\\s+")
 private val HTML_IMAGE_TAG = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)
 private val HTML_IMAGE_SRC = Regex("src\\s*=\\s*[\"']([^\"']+)[\"']", RegexOption.IGNORE_CASE)
 private val HTML_IMAGE_ALT = Regex("alt\\s*=\\s*[\"']([^\"']*)[\"']", RegexOption.IGNORE_CASE)
@@ -84,7 +92,7 @@ internal fun markdownHtmlAsMarkdown(text: String): String {
     val out = StringBuilder(text.length + 128)
     var inFence = false
     var fenceMarker = ""
-    text.lineSequence().forEachIndexed { index, line ->
+    convertEmbeddedSvg(text).lineSequence().forEachIndexed { index, line ->
         if (index > 0) out.append('\n')
         val trimmed = line.trimStart()
         if (inFence) {
@@ -101,6 +109,75 @@ internal fun markdownHtmlAsMarkdown(text: String): String {
         out.append(convertHtmlOutsideCodeSpans(line))
     }
     return out.toString()
+}
+
+/**
+ * Turn embedded inline `<svg>…</svg>` markup into a Markdown image carrying the SVG as a data URL.
+ *
+ * The Chromium preview rendered raw SVG inline; the Compose renderer drops HTML blocks entirely.
+ * The existing Markdown image path already decodes SVG data URLs, so the markup becomes an image
+ * unless it sits inside a code fence or an inline code span, where it is shown as source.
+ */
+private fun convertEmbeddedSvg(text: String): String {
+    val normalized = text.replace("\r\n", "\n").replace('\r', '\n')
+    if (!normalized.contains("<svg", ignoreCase = true)) return normalized
+    val fences = fencedLineRanges(normalized)
+    val images = SVG_ELEMENT.findAll(normalized).filter { match ->
+        val start = match.range.first
+        fences.none { start in it } && !isInsideInlineCode(normalized, start)
+    }.toList()
+    if (images.isEmpty()) return normalized
+    val out = StringBuilder(normalized.length + 128)
+    var cursor = 0
+    for (match in images) {
+        out.append(normalized, cursor, match.range.first)
+        out.append(embeddedSvgImage(match.value))
+        cursor = match.range.last + 1
+    }
+    out.append(normalized, cursor, normalized.length)
+    return out.toString()
+}
+
+private fun fencedLineRanges(text: String): List<IntRange> {
+    val ranges = mutableListOf<IntRange>()
+    var fenceStart = -1
+    var fenceMarker = ""
+    var offset = 0
+    text.split('\n').forEach { line ->
+        val trimmed = line.trimStart()
+        if (fenceStart < 0) {
+            if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+                fenceStart = offset
+                fenceMarker = trimmed.take(3)
+            }
+        } else if (trimmed.startsWith(fenceMarker)) {
+            ranges += fenceStart..(offset + line.length).coerceAtMost(text.length - 1)
+            fenceStart = -1
+        }
+        offset += line.length + 1
+    }
+    if (fenceStart >= 0) ranges += fenceStart..text.lastIndex
+    return ranges
+}
+
+private fun isInsideInlineCode(text: String, offset: Int): Boolean {
+    val lineStart = if (offset <= 0) 0 else text.lastIndexOf('\n', offset - 1) + 1
+    val lineEnd = text.indexOf('\n', offset).let { if (it < 0) text.length else it }
+    if (lineStart >= lineEnd) return false
+    val line = text.substring(lineStart, lineEnd)
+    val column = offset - lineStart
+    return INLINE_CODE_SPAN.findAll(line).any { column in it.range }
+}
+
+private fun embeddedSvgImage(svg: String): String {
+    val alt = SVG_TITLE.find(svg)?.groupValues?.getOrNull(1)
+        ?.replace(HTML_TAG, "")
+        ?.replace(WHITESPACE_RUN, " ")
+        ?.trim()
+        ?.replace("[", "")
+        ?.replace("]", "")
+        .orEmpty()
+    return "![$alt](${svgDataUrl(svg.toByteArray(Charsets.UTF_8))})"
 }
 
 private fun convertHtmlOutsideCodeSpans(line: String): String {

@@ -66,6 +66,7 @@ import dev.dsh.mobile.mesh.ui.components.MarkdownText
 import dev.dsh.mobile.mesh.ui.components.TextMateCodeHighlighter
 import dev.dsh.mobile.mesh.ui.components.markdownImagePath
 import dev.dsh.mobile.mesh.ui.components.rememberAppToast
+import dev.dsh.mobile.mesh.ui.components.svgDataUrl
 import dev.dsh.mobile.mesh.ui.components.textMateGrammarAsset
 import dev.dsh.mobile.mesh.ui.components.textMateGrammarAssetForScope
 import dev.dsh.mobile.mesh.ui.rememberForgeStore
@@ -79,9 +80,6 @@ import kotlinx.coroutines.withContext
 /** Compiled once: preview paths are validated on every composition of the page. */
 private val WINDOWS_PATH = Regex("^[A-Za-z]:[/\\\\].*")
 private val WINDOWS_POSIX_PATH = Regex("^[A-Za-z]:/.*")
-
-internal fun svgDataUrl(bytes: ByteArray): String =
-    "data:image/svg+xml;base64,${java.util.Base64.getEncoder().encodeToString(bytes)}"
 
 internal fun absoluteWorkspacePath(path: String, workspaceRoot: String?): String? = when {
     path.startsWith('/') || path.matches(WINDOWS_PATH) -> path
