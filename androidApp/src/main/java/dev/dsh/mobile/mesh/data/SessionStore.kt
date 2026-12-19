@@ -675,6 +675,9 @@ class SessionStore @Inject constructor(
     private val _transcriptPresentation = MutableStateFlow(TranscriptPresentation())
     val transcriptPresentation: StateFlow<TranscriptPresentation> = _transcriptPresentation.asStateFlow()
 
+    private val _timelineDisplaySettings = MutableStateFlow(TimelineDisplaySettings())
+    val timelineDisplaySettings: StateFlow<TimelineDisplaySettings> = _timelineDisplaySettings.asStateFlow()
+
     private val _models = MutableStateFlow<ModelCatalog?>(null)
 
     /** The host generation's routable model catalog, before the session's own selection is joined in. */
@@ -1260,6 +1263,7 @@ class SessionStore @Inject constructor(
                     }
                 }
                 _transcriptPresentation.value = TranscriptPresentation()
+                _timelineDisplaySettings.value = TimelineDisplaySettings()
                 scope.launch { refreshTranscriptPresentation(generation.clientId) }
                 triggerBaseline(generation.clientId, source = BaselineTriggerSource.CONNECTED_GENERATION)
                 recoverConnectedSession(
@@ -1360,6 +1364,7 @@ class SessionStore @Inject constructor(
         if (result is RpcResult.Ok && transcriptPresentationReadFence.isCurrent(ticket) &&
             connectionManager.generation?.clientId == clientId) {
             _transcriptPresentation.value = transcriptPresentationOf(result.value)
+            _timelineDisplaySettings.value = timelineDisplaySettingsOf(result.value)
         }
     }
 
@@ -1576,9 +1581,13 @@ class SessionStore @Inject constructor(
                 scheduleRevision.value += 1
                 requestScheduledTaskMarks()
             }
-            "settings/document-updated" -> if (str(0) == "ui-chat" || str(0) == "ui-settings") {
-                val clientId = connectionManager.generation?.clientId
-                if (clientId != null) scope.launch { refreshTranscriptPresentation(clientId) }
+            "settings/document-updated" -> {
+                val namespace = str(0)
+                if (namespace == "ui-chat" || namespace == "ui-settings" ||
+                    namespace == TimelineDisplaySettings.NAMESPACE) {
+                    val clientId = connectionManager.generation?.clientId
+                    if (clientId != null) scope.launch { refreshTranscriptPresentation(clientId) }
+                }
             }
             "commands/change" -> scope.launch { refreshCommands() }
             "agent-preset/selected" -> scope.launch {

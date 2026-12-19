@@ -421,6 +421,7 @@
     <string name="timeline_show_subtasks">Afficher les sous-tâches</string>
     <string name="timeline_hide_subtasks">Masquer les sous-tâches</string>
     <string name="timeline_report_failed">Échec du rapport. Une nouvelle tentative aura lieu automatiquement tant que la session est active.</string>
+    <string name="timeline_reports_disabled">Les rapports programmés sont désactivés. Activez-les dans les réglages du plugin Chronologie.</string>
     <string name="trajectory_timeline">Chronologie</string>
     <string name="trajectory_ledger">Journal</string>
     <string name="trajectory_record">Enregistrement</string>

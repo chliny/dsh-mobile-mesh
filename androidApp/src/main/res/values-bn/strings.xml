@@ -419,6 +419,7 @@
     <string name="timeline_show_subtasks">উপ-কাজ দেখান</string>
     <string name="timeline_hide_subtasks">উপ-কাজ লুকান</string>
     <string name="timeline_report_failed">প্রতিবেদন তৈরি ব্যর্থ হয়েছে। সেশন সক্রিয় থাকলে স্বয়ংক্রিয়ভাবে আবার চেষ্টা হবে।</string>
+    <string name="timeline_reports_disabled">সময়ভিত্তিক প্রতিবেদন বন্ধ আছে। টাইমলাইন প্লাগইন সেটিংস থেকে চালু করুন।</string>
     <string name="trajectory_timeline">টাইমলাইন</string>
     <string name="trajectory_ledger">লেজার</string>
     <string name="trajectory_record">রেকর্ড</string>

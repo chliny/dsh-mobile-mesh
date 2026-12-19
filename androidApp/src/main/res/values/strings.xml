@@ -634,6 +634,7 @@
     <string name="timeline_show_subtasks">Show subtasks</string>
     <string name="timeline_hide_subtasks">Hide subtasks</string>
     <string name="timeline_report_failed">Report failed. It retries automatically while the session is active.</string>
+    <string name="timeline_reports_disabled">Timed reports are off. Turn them on in the Timeline plugin settings.</string>
     <string name="trajectory_timeline">Timeline</string>
     <string name="trajectory_ledger">Ledger</string>
     <string name="trajectory_record">Record</string>

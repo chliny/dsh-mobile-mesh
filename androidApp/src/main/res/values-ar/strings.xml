@@ -419,6 +419,7 @@
     <string name="timeline_show_subtasks">إظهار المهام الفرعية</string>
     <string name="timeline_hide_subtasks">إخفاء المهام الفرعية</string>
     <string name="timeline_report_failed">فشل إنشاء التقرير. تُعاد المحاولة تلقائيًا ما دامت الجلسة نشطة.</string>
+    <string name="timeline_reports_disabled">التقارير الموقوتة متوقفة. شغّلها من إعدادات إضافة الخط الزمني.</string>
     <string name="trajectory_timeline">الخط الزمني</string>
     <string name="trajectory_ledger">الدفتر</string>
     <string name="trajectory_record">السجل</string>

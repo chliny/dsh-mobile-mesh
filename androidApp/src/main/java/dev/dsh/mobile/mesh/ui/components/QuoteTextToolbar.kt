@@ -89,7 +89,10 @@ internal fun QuoteSelectionHost(
     val clipboard = LocalClipboard.current
     val latestQuoteHandler = rememberUpdatedState(onQuoteText)
     val quoteClipboard = remember(view, clipboard) { QuoteCaptureClipboard(clipboard, view.context) }
-    val toolbar = remember { QuoteTextToolbar() }
+    // Editable fields (their toolbar requests carry cut/paste/autofill) keep the toolbar that was
+    // active outside this host, so the composer's long-press menu stays the platform editor menu.
+    val platformToolbar = LocalTextToolbar.current
+    val toolbar = remember(platformToolbar) { QuoteTextToolbar(platformToolbar) }
     val quoteLabel = actionLabel ?: stringResource(R.string.common_quote)
     // A plain holder, not snapshot state: writing layout coordinates during the first layout
     // would recompose the transcript and disturb its scroll-restore timing. The overlay only
@@ -136,13 +139,24 @@ internal data class QuoteToolbarState(
     val onSelectAll: (() -> Unit)? = null,
 )
 
-/** [TextToolbar] whose presentation is a Compose overlay in the caller's own window. */
-internal class QuoteTextToolbar : TextToolbar {
+/**
+ * [TextToolbar] whose selection presentation is a Compose overlay in the caller's own window.
+ *
+ * Editable text fields keep [platform]'s editor menu instead: their requests carry paste, cut or
+ * autofill, and the platform toolbar is a separate window with every editing action, so app
+ * content such as the composer's docks can never cover it. The overlay only handles selections
+ * (copy and select-all), where the quote action lives.
+ */
+internal class QuoteTextToolbar(private val platform: TextToolbar) : TextToolbar {
     var state by mutableStateOf(QuoteToolbarState())
         private set
 
     override val status: TextToolbarStatus
-        get() = if (state.visible) TextToolbarStatus.Shown else TextToolbarStatus.Hidden
+        get() = when {
+            state.visible -> TextToolbarStatus.Shown
+            platform.status == TextToolbarStatus.Shown -> TextToolbarStatus.Shown
+            else -> TextToolbarStatus.Hidden
+        }
 
     override fun showMenu(
         rect: Rect,
@@ -162,8 +176,15 @@ internal class QuoteTextToolbar : TextToolbar {
         onSelectAllRequested: (() -> Unit)?,
         onAutofillRequested: (() -> Unit)?,
     ) {
-        // SelectionContainer only passes the actions that apply to a transcript selection: copy
-        // and select-all. A quote needs a non-empty selection, which is when copy exists.
+        // An editable field's menu carries editing actions. SelectionContainer only passes the
+        // actions that apply to a transcript selection: copy and select-all. A quote needs a
+        // non-empty selection, which is when copy exists.
+        if (onPasteRequested != null || onCutRequested != null || onAutofillRequested != null) {
+            if (state.visible) state = state.copy(visible = false)
+            platform.showMenu(rect, onCopyRequested, onPasteRequested, onCutRequested, onSelectAllRequested, onAutofillRequested)
+            return
+        }
+        platform.hide()
         state = QuoteToolbarState(
             visible = true,
             rect = rect,
@@ -174,6 +195,7 @@ internal class QuoteTextToolbar : TextToolbar {
 
     override fun hide() {
         if (state.visible) state = state.copy(visible = false)
+        platform.hide()
     }
 }
 

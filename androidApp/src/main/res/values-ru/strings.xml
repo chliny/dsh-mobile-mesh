@@ -419,6 +419,7 @@
     <string name="timeline_show_subtasks">Показать подзадачи</string>
     <string name="timeline_hide_subtasks">Скрыть подзадачи</string>
     <string name="timeline_report_failed">Не удалось создать отчёт. Попытка повторится автоматически, пока сеанс активен.</string>
+    <string name="timeline_reports_disabled">Регулярные отчёты отключены. Включите их в настройках плагина «Хронология».</string>
     <string name="trajectory_timeline">Хронология</string>
     <string name="trajectory_ledger">Журнал</string>
     <string name="trajectory_record">Запись</string>

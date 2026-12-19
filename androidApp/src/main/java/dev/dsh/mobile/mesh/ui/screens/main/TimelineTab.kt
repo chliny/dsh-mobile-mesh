@@ -55,6 +55,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.TimelineReport
 import dev.dsh.mobile.mesh.core.wire.dto.TimelineTask
 import dev.dsh.mobile.mesh.core.wire.dto.TimelineTree
 import dev.dsh.mobile.mesh.core.wire.dto.TimelineView
+import dev.dsh.mobile.mesh.data.TimelineDisplaySettings
 import dev.dsh.mobile.mesh.ui.components.StateDot
 import dev.dsh.mobile.mesh.ui.components.StateDotState
 import dev.dsh.mobile.mesh.ui.components.StatusBadge
@@ -86,6 +87,7 @@ private data class TimelineLeafCounts(val done: Int, val total: Int)
 internal fun TimelineTab(
     view: TimelineView?,
     listState: LazyListState,
+    settings: TimelineDisplaySettings = TimelineDisplaySettings(),
     modifier: Modifier = Modifier,
 ) {
     if (view == null) {
@@ -116,14 +118,18 @@ internal fun TimelineTab(
             )
         }
         when (pane) {
-            TimelinePane.Tasks -> TimelineTasksPane(view = view, listState = listState)
-            TimelinePane.Reports -> TimelineReportsPane(view = view, listState = listState)
+            TimelinePane.Tasks -> TimelineTasksPane(view = view, listState = listState, settings = settings)
+            TimelinePane.Reports -> TimelineReportsPane(view = view, listState = listState, settings = settings)
         }
     }
 }
 
 @Composable
-private fun TimelineTasksPane(view: TimelineView, listState: LazyListState) {
+private fun TimelineTasksPane(
+    view: TimelineView,
+    listState: LazyListState,
+    settings: TimelineDisplaySettings,
+) {
     var selectedTreeId by remember { mutableStateOf("") }
     var collapsedIds by remember { mutableStateOf(emptySet<String>()) }
     var expandedTaskId by remember { mutableStateOf<String?>(null) }
@@ -131,7 +137,9 @@ private fun TimelineTasksPane(view: TimelineView, listState: LazyListState) {
         ?: view.trees.firstOrNull { it.id == view.activeTreeId }
         ?: view.trees.firstOrNull()
     val tasks = tree?.tasks.orEmpty()
-    val measures = remember(tasks) { measureTimelineTasks(tasks, withParts = true) }
+    val measures = remember(tasks, settings.segmentedProgress) {
+        measureTimelineTasks(tasks, withParts = settings.segmentedProgress)
+    }
     val priorities = remember(tasks) { timelinePriorities(tasks) }
     val rows = remember(tasks, collapsedIds) { flattenedTimelineRows(tasks, collapsedIds) }
     val leaves = remember(tasks) { timelineLeafCounts(tasks) }
@@ -184,13 +192,19 @@ private fun TimelineTasksPane(view: TimelineView, listState: LazyListState) {
                 }
             }
             item(key = "overview-${tree.id}") {
-                TimelineOverview(tree = tree, overall = measures[null], leaves = leaves)
+                TimelineOverview(
+                    tree = tree,
+                    overall = measures[null],
+                    leaves = leaves,
+                    decimals = settings.progressDecimals,
+                )
             }
             items(rows, key = { it.task.id }) { row ->
                 TimelineTaskItem(
                     row = row,
                     measure = measures[row.task.id],
                     priority = priorities[row.task.id],
+                    decimals = settings.progressDecimals,
                     expanded = expandedTaskId == row.task.id,
                     collapsed = row.task.id in collapsedIds,
                     onToggleCollapse = {
@@ -210,7 +224,12 @@ private fun TimelineTasksPane(view: TimelineView, listState: LazyListState) {
 }
 
 @Composable
-private fun TimelineOverview(tree: TimelineTree, overall: TimelineMeasure?, leaves: TimelineLeafCounts) {
+private fun TimelineOverview(
+    tree: TimelineTree,
+    overall: TimelineMeasure?,
+    leaves: TimelineLeafCounts,
+    decimals: Int,
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -248,7 +267,7 @@ private fun TimelineOverview(tree: TimelineTree, overall: TimelineMeasure?, leav
                     modifier = Modifier.weight(1f).height(8.dp),
                 )
                 Text(
-                    "${formatTimelineProgress(overall?.progress ?: 0.0)}%",
+                    "${formatTimelineProgress(overall?.progress ?: 0.0, decimals)}%",
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
@@ -266,6 +285,7 @@ private fun TimelineTaskItem(
     row: TimelineTaskRow,
     measure: TimelineMeasure?,
     priority: String?,
+    decimals: Int,
     expanded: Boolean,
     collapsed: Boolean,
     onToggleCollapse: () -> Unit,
@@ -322,7 +342,7 @@ private fun TimelineTaskItem(
                     modifier = Modifier.weight(1f).height(6.dp),
                 )
                 Text(
-                    "${formatTimelineProgress(measure?.progress ?: 0.0)}%",
+                    "${formatTimelineProgress(measure?.progress ?: 0.0, decimals)}%",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -426,7 +446,11 @@ private fun timelineLeafCounts(tasks: List<TimelineTask>): TimelineLeafCounts {
 }
 
 @Composable
-private fun TimelineReportsPane(view: TimelineView, listState: LazyListState) {
+private fun TimelineReportsPane(
+    view: TimelineView,
+    listState: LazyListState,
+    settings: TimelineDisplaySettings,
+) {
     val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.getDefault()
     val reports = remember(view.reports) {
         view.reports.filter { it.source != "no-activity" }.sortedByDescending { it.end }
@@ -437,6 +461,15 @@ private fun TimelineReportsPane(view: TimelineView, listState: LazyListState) {
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (!settings.reportsEnabled) {
+            item(key = "reports-disabled") {
+                Text(
+                    stringResource(R.string.timeline_reports_disabled),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (!view.error.isNullOrBlank()) {
             item(key = "error") {
                 Surface(
@@ -532,9 +565,15 @@ internal fun TimelineDock(
     tree: TimelineTree,
     showingTimeline: Boolean,
     onToggle: () -> Unit,
+    settings: TimelineDisplaySettings = TimelineDisplaySettings(),
     modifier: Modifier = Modifier,
 ) {
-    val measure = remember(tree.tasks) { measureTimelineTasks(tree.tasks, withParts = true)[null] }
+    val measure = remember(tree.tasks, settings.segmentedProgress) {
+        measureTimelineTasks(tree.tasks, withParts = settings.segmentedProgress)[null]
+    }
+    // The floating bar belongs to work in progress: once the active tree is entirely done it
+    // retires on its own, while the Timeline tab keeps the record.
+    if (measure?.status == "done") return
     val actionLabel = stringResource(if (showingTimeline) R.string.timeline_hide else R.string.timeline_open)
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -566,7 +605,7 @@ internal fun TimelineDock(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        "${formatTimelineProgress(measure?.progress ?: 0.0)}%",
+                        "${formatTimelineProgress(measure?.progress ?: 0.0, settings.progressDecimals)}%",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

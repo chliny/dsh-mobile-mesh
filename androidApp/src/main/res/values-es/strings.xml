@@ -419,6 +419,7 @@
     <string name="timeline_show_subtasks">Mostrar subtareas</string>
     <string name="timeline_hide_subtasks">Ocultar subtareas</string>
     <string name="timeline_report_failed">Error al generar el informe. Se reintentará automáticamente mientras la sesión esté activa.</string>
+    <string name="timeline_reports_disabled">Los informes programados están desactivados. Actívalos en los ajustes del plugin Línea de tiempo.</string>
     <string name="trajectory_timeline">Cronología</string>
     <string name="trajectory_ledger">Historial</string>
     <string name="trajectory_record">Registro</string>

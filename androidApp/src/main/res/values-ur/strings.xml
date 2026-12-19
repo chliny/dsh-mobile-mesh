@@ -419,6 +419,7 @@
     <string name="timeline_show_subtasks">ذیلی کام دکھائیں</string>
     <string name="timeline_hide_subtasks">ذیلی کام چھپائیں</string>
     <string name="timeline_report_failed">رپورٹ بنانے میں ناکامی۔ سیشن فعال رہنے پر خودکار طور پر دوبارہ کوشش ہوگی۔</string>
+    <string name="timeline_reports_disabled">وقتاً فوقتاً رپورٹس بند ہیں۔ انہیں ٹائم لائن پلگ ان کی سیٹنگز میں آن کریں۔</string>
     <string name="trajectory_timeline">ٹائم لائن</string>
     <string name="trajectory_ledger">لیجر</string>
     <string name="trajectory_record">ریکارڈ</string>

@@ -174,6 +174,7 @@ internal fun ChatScreen(
     val contextBreakdown by store.contextBreakdown.collectAsStateWithLifecycle()
     val imageLimits by store.imageLimits.collectAsStateWithLifecycle()
     val transcriptPresentation by store.transcriptPresentation.collectAsStateWithLifecycle()
+    val timelineDisplaySettings by store.timelineDisplaySettings.collectAsStateWithLifecycle()
     val modsBand by store.modsBand.collectAsStateWithLifecycle()
     var modsBandBusy by remember(currentSessionId) { mutableStateOf(false) }
     var execHostBrowsing by remember(currentSessionId) { mutableStateOf<ExecHostOptionHost?>(null) }
@@ -830,6 +831,7 @@ internal fun ChatScreen(
                     ChatTab.Timeline -> TimelineTab(
                         view = timelineView,
                         listState = timelineListState,
+                        settings = timelineDisplaySettings,
                     )
                 }
             }
@@ -857,6 +859,7 @@ internal fun ChatScreen(
                             onToggle = {
                                 onTabChange(if (visibleTab == ChatTab.Timeline) ChatTab.Chat else ChatTab.Timeline)
                             },
+                            settings = timelineDisplaySettings,
                         )
                     }
                     todos?.let { TodoDock(it, DisclosureKeys.dock("todo"), disclosureScope) }

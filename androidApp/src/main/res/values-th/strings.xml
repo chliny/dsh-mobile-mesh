@@ -419,6 +419,7 @@
     <string name="timeline_show_subtasks">แสดงงานย่อย</string>
     <string name="timeline_hide_subtasks">ซ่อนงานย่อย</string>
     <string name="timeline_report_failed">สร้างรายงานไม่สำเร็จ ระบบจะลองใหม่โดยอัตโนมัติขณะเซสชันทำงานอยู่</string>
+    <string name="timeline_reports_disabled">รายงานตามเวลาปิดอยู่ เปิดได้ในการตั้งค่าปลั๊กอินไทม์ไลน์</string>
     <string name="trajectory_timeline">ไทม์ไลน์</string>
     <string name="trajectory_ledger">สมุดบันทึก</string>
     <string name="trajectory_record">บันทึก</string>

@@ -419,6 +419,7 @@
     <string name="timeline_show_subtasks">उपकार्य दिखाएँ</string>
     <string name="timeline_hide_subtasks">उपकार्य छिपाएँ</string>
     <string name="timeline_report_failed">रिपोर्ट बनाने में विफलता। सत्र सक्रिय रहने पर स्वतः पुनः प्रयास होगा।</string>
+    <string name="timeline_reports_disabled">समय-आधारित रिपोर्ट बंद हैं। इन्हें टाइमलाइन प्लगइन सेटिंग्स में चालू करें।</string>
     <string name="trajectory_timeline">टाइमलाइन</string>
     <string name="trajectory_ledger">लेजर</string>
     <string name="trajectory_record">रिकॉर्ड</string>

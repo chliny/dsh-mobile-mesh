@@ -13,12 +13,15 @@ import dev.dsh.mobile.mesh.core.wire.dto.TimelineReportSummary
 import dev.dsh.mobile.mesh.core.wire.dto.TimelineTask
 import dev.dsh.mobile.mesh.core.wire.dto.TimelineTree
 import dev.dsh.mobile.mesh.core.wire.dto.TimelineView
+import dev.dsh.mobile.mesh.R
+import dev.dsh.mobile.mesh.data.TimelineDisplaySettings
 import dev.dsh.mobile.mesh.ui.theme.DshTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
@@ -133,5 +136,89 @@ class TimelineUiTest {
         compose.onNodeWithText("Reports").performClick()
         compose.onNodeWithText("UI half done").assertExists()
         compose.onNodeWithText("Theme choice").assertExists()
+    }
+
+    @Test
+    fun `floating timeline bar retires once the active tree is complete`() {
+        val tree = TimelineTree(
+            id = "tree-1",
+            title = "Ship timeline",
+            tasks = listOf(
+                TimelineTask(id = "a", title = "Inspect", status = "done", done = listOf(1.0, 1.0)),
+                TimelineTask(id = "b", title = "Ship", status = "done", done = listOf(1.0, 1.0)),
+            ),
+        )
+        compose.setContent {
+            DshTheme {
+                TimelineDock(tree = tree, showingTimeline = false, onToggle = {})
+            }
+        }
+        compose.onAllNodesWithText("Ship timeline").assertCountEquals(0)
+        compose.onAllNodesWithText("100.00%").assertCountEquals(0)
+    }
+
+    @Test
+    fun `floating timeline bar follows the plugin progress decimals`() {
+        val tree = TimelineTree(
+            id = "tree-1",
+            title = "Ship timeline",
+            tasks = listOf(
+                TimelineTask(id = "a", status = "done", done = listOf(1.0, 1.0)),
+                TimelineTask(id = "b", status = "active", done = listOf(1.0, 2.0)),
+            ),
+        )
+        compose.setContent {
+            DshTheme {
+                TimelineDock(
+                    tree = tree,
+                    showingTimeline = false,
+                    onToggle = {},
+                    settings = TimelineDisplaySettings(progressDecimals = 1, segmentedProgress = false),
+                )
+            }
+        }
+        compose.onNodeWithText("75.0%").assertExists()
+        compose.onAllNodesWithText("75.00%").assertCountEquals(0)
+    }
+
+    @Test
+    fun `timeline display settings control progress decimals and the reports notice`() {
+        val view = TimelineView(
+            trees = listOf(
+                TimelineTree(
+                    id = "tree-1",
+                    title = "Ship timeline",
+                    tasks = listOf(
+                        TimelineTask(id = "a", title = "Inspect", status = "done", done = listOf(1.0, 1.0)),
+                        TimelineTask(id = "b", title = "Ship UI", status = "active", done = listOf(1.0, 2.0)),
+                    ),
+                ),
+            ),
+            activeTreeId = "tree-1",
+            reports = listOf(
+                TimelineReport(
+                    id = "report-1",
+                    start = 1_760_000_000_000L,
+                    end = 1_760_003_600_000L,
+                    source = "model",
+                    summary = TimelineReportSummary(progress = listOf("Saved report")),
+                ),
+            ),
+        )
+        compose.setContent {
+            DshTheme {
+                TimelineTab(
+                    view = view,
+                    listState = rememberLazyListState(),
+                    settings = TimelineDisplaySettings(progressDecimals = 0, segmentedProgress = false, reportsEnabled = false),
+                )
+            }
+        }
+        compose.onNodeWithText("75%").assertExists()
+        compose.onAllNodesWithText("75.00%").assertCountEquals(0)
+        compose.onNodeWithText("Reports").performClick()
+        compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.timeline_reports_disabled))
+            .assertExists()
+        compose.onNodeWithText("Saved report").assertExists()
     }
 }

@@ -455,6 +455,7 @@
     <string name="timeline_show_subtasks">展开子任务</string>
     <string name="timeline_hide_subtasks">收起子任务</string>
     <string name="timeline_report_failed">报告生成失败，会话活跃时会自动重试。</string>
+    <string name="timeline_reports_disabled">定时报告已关闭。请在时间线插件设置中开启。</string>
     <string name="trajectory_timeline">时间线</string>
     <string name="trajectory_ledger">台账</string>
     <string name="trajectory_record">记录</string>
