@@ -23,10 +23,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -194,7 +196,14 @@ private fun GuardedDragBottomSheet(
         Unit
     }
     val currentClose = rememberUpdatedState(close)
-    val maxSheetHeight = with(LocalConfiguration.current) { screenHeightDp.dp * 0.9f }
+    // The client draws edge to edge, so the window is not resized for the keyboard. The sheet must
+    // make room for the IME itself or a comment field at the bottom is typed behind it.
+    val bottomInset = with(density) {
+        WindowInsets.navigationBars.union(WindowInsets.ime).getBottom(density).toDp()
+    }
+    val maxSheetHeight = with(LocalConfiguration.current) {
+        (screenHeightDp.dp - bottomInset).coerceAtLeast(0.dp) * 0.9f
+    }
     val distanceThreshold = with(density) { 96.dp.toPx() }
     val velocityThreshold = with(density) { 800.dp.toPx() }
     Dialog(
@@ -215,7 +224,9 @@ private fun GuardedDragBottomSheet(
             )
             AnimatedVisibility(
                 visible = visible,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
                 enter = slideInVertically { it },
                 exit = slideOutVertically { it },
             ) {
@@ -224,7 +235,6 @@ private fun GuardedDragBottomSheet(
                         .fillMaxWidth()
                         .heightIn(max = maxSheetHeight)
                         .onGloballyPositioned { surfaceCoordinates = it }
-                        .navigationBarsPadding()
                         .offset { IntOffset(0, dragOffset.roundToInt()) }
                         .pointerInput(Unit) {
                             awaitEachGesture {
