@@ -517,6 +517,8 @@ class SessionStore @Inject constructor(
     private var sessionSwitchJob: Job? = null
     /** The carrier already captured by this request; its delayed ready event must not cancel it. */
     private var sessionSwitchGeneration: dev.dsh.mobile.mesh.core.wire.HostGeneration? = null
+    /** Latest session the user asked to open; a reconnect must finish it instead of an older one. */
+    private var requestedSessionId: String? = null
     private var currentAddress: SessionAddress? = null
 
     private val _currentSessionAddress = MutableStateFlow<SessionAddress?>(null)
@@ -1117,6 +1119,7 @@ class SessionStore @Inject constructor(
         sessionSwitchJob?.cancel()
         sessionSwitchJob = null
         sessionSwitchGeneration = null
+        requestedSessionId = null
         followJob?.cancel()
         modsBandJob?.cancel()
         _modsBand.value = null
@@ -1275,14 +1278,21 @@ class SessionStore @Inject constructor(
                             val pendingForGeneration = sessionSwitchJob?.isActive == true &&
                                 sessionSwitchGeneration === generation
                             if (!pendingForGeneration && connectionManager.generation === generation) {
-                                val selectedSessionId = currentSessionId.value
+                                val selectedSessionId = requestedSessionId ?: currentSessionId.value
                                 if (shouldReopenSessionForGeneration(
                                         selectedSessionId,
                                         generation.clientId,
                                         selectedSessionReopened,
                                     )) {
-                                    selectedSessionReopened = generation.clientId to selectedSessionId!!
-                                    reopenSelectedSessionAfterReconnect()
+                                    val target = selectedSessionId!!
+                                    selectedSessionReopened = generation.clientId to target
+                                    if (target != currentSessionId.value) {
+                                        // A selection made before this generation published never
+                                        // installed; finish it instead of reopening the old session.
+                                        requestSessionOpen(target) { resolveSessionAddress(target) }
+                                    } else {
+                                        reopenSelectedSessionAfterReconnect()
+                                    }
                                 }
                             }
                         }
@@ -2907,6 +2917,7 @@ class SessionStore @Inject constructor(
             val generation = connectionManager.generation
             val api = apiOrNull()
             sessionSwitchGeneration = generation
+            requestedSessionId = sessionId
             sessionSwitchJob = scope.launch {
                 val address = resolve() ?: return@launch
                 currentCoroutineContext().ensureActive()
