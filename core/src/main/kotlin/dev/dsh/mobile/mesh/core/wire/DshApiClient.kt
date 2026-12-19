@@ -104,6 +104,8 @@ import dev.dsh.mobile.mesh.core.wire.dto.SessionSelectModelValue
 import dev.dsh.mobile.mesh.core.wire.dto.SessionUpdateQueueRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SessionUpdateQueueValue
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsDescribeValue
+import dev.dsh.mobile.mesh.core.wire.dto.CotTranslationSnapshot
+import dev.dsh.mobile.mesh.core.wire.dto.WebProviderList
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsNamespaceView
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsPathOpView
 import dev.dsh.mobile.mesh.core.wire.dto.SkillListRequest
@@ -1485,6 +1487,40 @@ private val ROUTE_SEGMENT = Regex("[A-Za-z][A-Za-z0-9._/-]*")
                 put("ref", encodeToJsonElement(GoalRef.serializer(), ref))
             },
         )
+
+    // ------------------------------------------------------------------ web search providers
+
+    /** `web/listProviders` — registered search and fetch providers for the Web search settings page. */
+    suspend fun webListProviders(): RpcResult<WebProviderList> = callEmpty("web/listProviders")
+
+    // ------------------------------------------------------------------ plugin settings APIs
+
+    /** `speech/configure` — persist the recognition provider and language preferences. */
+    suspend fun speechConfigure(providerId: String? = null, language: String? = null): RpcResult<JsonElement> =
+        call("speech/configure", buildJsonObject {
+            put("patch", buildJsonObject {
+                if (providerId != null) put("providerId", JsonPrimitive(providerId))
+                if (language != null) put("language", JsonPrimitive(language))
+            })
+        })
+
+    /** `speech/prepare` — start or join the Host-owned model preparation task. */
+    suspend fun speechPrepare(providerId: String): RpcResult<JsonElement> =
+        call("speech/prepare", buildJsonObject { put("providerId", JsonPrimitive(providerId)) })
+
+    /** `speech/cancelPreparation` — cancel a provider's preparation task. */
+    suspend fun speechCancelPreparation(providerId: String): RpcResult<JsonElement> =
+        call("speech/cancelPreparation", buildJsonObject { put("providerId", JsonPrimitive(providerId)) })
+
+    /** `readAloud/configure` — save the voice later readings use. */
+    suspend fun readAloudConfigure(voice: String): RpcResult<JsonElement> =
+        call("readAloud/configure", buildJsonObject {
+            put("selection", buildJsonObject { put("voice", JsonPrimitive(voice)) })
+        })
+
+    /** `cotTranslation/limits` — eligible translation providers and accepted preferences. */
+    suspend fun cotTranslationLimits(): RpcResult<CotTranslationSnapshot> =
+        callEmpty("cotTranslation/limits")
 
     // ------------------------------------------------------------------ settings
 

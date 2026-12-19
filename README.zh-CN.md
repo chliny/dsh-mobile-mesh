@@ -51,6 +51,8 @@ Host 启用官方 `@deepseek-ai/dsh-timeline` 插件后，app 读取其 `timelin
 
 App 设置中的「远程连接」与 Host 的 `remoteConnection` 插件同步：提供带 token 的访问地址与复制链接、二维码登录、配对申请审批和设备管理；未组合该插件的旧 Host 会显示为不可用。App 在连接成功时和打开内置 Web 页面前调用 `remoteConnection/loginUrl` 刷新保存的进程启动 token，使 Web 页始终使用当前 token 打开；旧 Host 没有该路由时继续使用已保存的 token。App 自身的连接登录支持启动 token、经已登录设备批准的配对码，以及扫描登录二维码。
 
+插件页的内置插件设置现在会在 Host 提供 `ui-cua` 条目时显示「自动电脑操作」设置项及启用与偏好开关，并加入子智能体默认模型路由，以及带按能力计费的「网页搜索与获取」提供方选择；没有提供方列表的旧 Host 仍使用 API 模式搜索开关。Bundle 设置也会显示已支持的插件配置页：时间线设置、Forge 的 worktree 与 GitHub/GitLab 主机列表、思维链翻译服务选择、语音输入的服务/语言/准备控制，以及朗读音色选择。只有 Host 提供对应设置命名空间或 Remote 时，该配置区才会显示。App 尚未支持自动电脑操作的原生权限面板、语音输入的麦克风设置、朗读试听、IM 机器人页和开发者 Inspector 行。
+
 ## 参考
 
 - [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)

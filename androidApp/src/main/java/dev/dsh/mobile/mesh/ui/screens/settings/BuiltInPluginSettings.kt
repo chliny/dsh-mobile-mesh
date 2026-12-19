@@ -23,11 +23,15 @@ import dev.dsh.mobile.mesh.core.wire.dto.PluginManagerPluginInfo
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsNamespaceView
 import dev.dsh.mobile.mesh.ui.theme.DsSpacing
 import java.util.Locale
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 internal const val WEB_SETTINGS = "web"
 internal const val WEB_MESSAGES_SETTINGS = "web-search-deepseek"
 internal const val WEB_API_SETTINGS = "web-deepseek-api"
 internal const val SUBAGENT_MODEL_SETTINGS = "subagent-model-selection-settings"
+internal const val CUA_SETTINGS = "ui-cua"
 internal const val DEEPSEEK_SEARCH_API = "deepseek-search-api"
 
 // These are the built-in Web settings slots, not a classification of Host inventory entries.
@@ -37,6 +41,7 @@ internal enum class BuiltInPlugin(val title: Int) {
     WebSearch(R.string.plugins_native_builtin_web_search),
     AgentLoop(R.string.plugins_native_builtin_agent_loop),
     Shell(R.string.plugins_native_builtin_shell),
+    ComputerUse(R.string.plugins_native_builtin_computer_use),
 }
 
 internal data class BuiltInPluginSettings(
@@ -51,13 +56,16 @@ internal fun builtInPluginCards(namespaces: List<SettingsNamespaceView>, query: 
     return BuiltInPlugin.entries.mapNotNull { plugin ->
         val sections = when (plugin) {
             BuiltInPlugin.Subagent -> listOfNotNull(served["subagent"], served[SUBAGENT_MODEL_SETTINGS])
-            BuiltInPlugin.WebSearch -> served[WEB_MESSAGES_SETTINGS]?.let { messages ->
+            BuiltInPlugin.WebSearch -> {
                 val selection = served[WEB_SETTINGS]
-                val api = served[WEB_API_SETTINGS]
-                if (selection != null && api != null) listOf(selection, messages, api) else listOf(messages)
-            }.orEmpty()
+                val messages = served[WEB_MESSAGES_SETTINGS]
+                if (selection != null || messages != null)
+                    listOfNotNull(selection, messages, served[WEB_API_SETTINGS])
+                else emptyList()
+            }
             BuiltInPlugin.AgentLoop -> listOfNotNull(served["agent-loop"])
             BuiltInPlugin.Shell -> listOfNotNull(served["pwsh-sandbox"] ?: served["bash-sandbox"])
+            BuiltInPlugin.ComputerUse -> listOfNotNull(served[CUA_SETTINGS])
         }
         val title = stringResource(plugin.title)
         if (sections.isEmpty() || (query.isNotEmpty() && !title.lowercase(Locale.ROOT).contains(query) &&
@@ -79,6 +87,19 @@ internal fun BuiltInPluginCard(card: BuiltInPluginSettings, busy: Boolean, setti
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(card.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            if (card.kind == BuiltInPlugin.ComputerUse) {
+                val section = card.sections.firstOrNull { it.ns == CUA_SETTINGS }
+                val enabled = ((section?.value as? JsonObject)?.get("enabled") as? JsonPrimitive)?.booleanOrNull == true
+                if (section != null) {
+                    val enableLabel = stringResource(R.string.plugins_native_builtin_computer_use_enable)
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = { viewModel.updateSetting(section, listOf("enabled"), JsonPrimitive(it)) },
+                        modifier = Modifier.semantics { contentDescription = enableLabel },
+                        enabled = !readOnly,
+                    )
+                }
+            }
             OutlinedButton(onClick = { open = !open }) { Text(stringResource(R.string.plugins_native_settings)) }
         }
         // The contained plugins are configuration, not a summary: they stay hidden until the
@@ -107,6 +128,9 @@ internal fun BuiltInPluginCard(card: BuiltInPluginSettings, busy: Boolean, setti
         }
         when (card.kind) {
             BuiltInPlugin.WebSearch -> WebSearchSpecialForm(card.sections, readOnly, viewModel)
+            BuiltInPlugin.ComputerUse -> card.sections.firstOrNull { it.ns == CUA_SETTINGS }?.let {
+                ComputerUseSpecialForm(it, readOnly, viewModel)
+            }
             else -> card.sections.forEach { section ->
                 if (card.sections.size > 1) Text(section.ns, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (section.ns == SUBAGENT_MODEL_SETTINGS) {

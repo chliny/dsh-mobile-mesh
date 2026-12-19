@@ -283,6 +283,9 @@ internal fun PluginManagerScreen(onClose: () -> Unit, initialDirectory: PluginDi
                             title = if (localizedMeta) bundle.localizedMeta("title", locale) ?: bundle.name else bundle.name,
                             description = if (localizedMeta) bundle.localizedMeta("description", locale)?.takeIf { it.isNotEmpty() }
                                 else bundle.description,
+                            settings = {
+                                PluginBundleSettings(bundle, state, viewModel, locale)
+                            },
                         ) {
                             bundle.installTarget?.takeIf {
                                 bundle.availability == "missing" && !bundle.installed &&
@@ -356,6 +359,7 @@ private fun BundleCard(bundle: PluginManagerBundleInfo, busy: Boolean, onToggle:
     onTogglePlugin: (PluginManagerPluginInfo) -> Unit,
     title: String,
     description: String?,
+    settings: @Composable () -> Unit = {},
     operations: @Composable () -> Unit,
 ) {
     var open by remember(bundle.name) { mutableStateOf(false) }
@@ -383,6 +387,7 @@ private fun BundleCard(bundle: PluginManagerBundleInfo, busy: Boolean, onToggle:
             bundle.overrides.forEach { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         if (open) {
+            settings()
             plugins.forEach { plugin ->
                 val pluginTitle = plugin.meta.localizedMetaText("title", locale) ?: plugin.moduleName
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.small),
@@ -425,7 +430,7 @@ private fun PluginCard(plugin: PluginManagerPluginInfo, title: String, busy: Boo
 }
 
 /** Resolve the data-only subset of Schemastery's schema; never evaluate Host callbacks. */
-private class SettingsSchema(schema: JsonElement) {
+internal class SettingsSchema(schema: JsonElement) {
     private val envelope = schema as? JsonObject
     private val refs = envelope?.get("refs") as? JsonObject
     val root = resolve(if (refs != null) envelope?.get("uid") else envelope)

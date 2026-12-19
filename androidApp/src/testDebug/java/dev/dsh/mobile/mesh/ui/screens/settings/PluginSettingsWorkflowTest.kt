@@ -26,17 +26,24 @@ import dev.dsh.mobile.mesh.connection.HostConfig
 import dev.dsh.mobile.mesh.core.wire.DshApiClient
 import dev.dsh.mobile.mesh.core.wire.HostGeneration
 import dev.dsh.mobile.mesh.core.wire.RemoteStreamMux
+import dev.dsh.mobile.mesh.core.wire.RpcError
 import dev.dsh.mobile.mesh.core.wire.RpcResult
 import dev.dsh.mobile.mesh.core.wire.WireJson
+import dev.dsh.mobile.mesh.core.wire.dto.CotTranslationSnapshot
 import dev.dsh.mobile.mesh.core.wire.dto.HostDescription
 import dev.dsh.mobile.mesh.core.wire.dto.ModelCatalog
 import dev.dsh.mobile.mesh.core.wire.dto.PluginManagerBundleInfo
 import dev.dsh.mobile.mesh.core.wire.dto.PluginManagerBundleRow
 import dev.dsh.mobile.mesh.core.wire.dto.PluginManagerPluginInfo
 import dev.dsh.mobile.mesh.core.wire.dto.PluginManagerVersionExemptions
+import dev.dsh.mobile.mesh.core.wire.dto.ReadAloudStatus
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsDescribeValue
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsPathOpView
+import dev.dsh.mobile.mesh.core.wire.dto.SpeechCatalog
+import dev.dsh.mobile.mesh.core.wire.dto.WebProviderInfo
+import dev.dsh.mobile.mesh.core.wire.dto.WebProviderList
 import dev.dsh.mobile.mesh.ui.theme.DshTheme
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -223,34 +230,105 @@ class PluginSettingsWorkflowTest {
         Mockito.verify(viewModel).loadVersions(current.name)
     }
 
-    @Test fun `built-in web search switches both providers with the current Host revision`() {
+    @Test fun `built-in web search writes the chosen provider to the current Host revision`() {
         val settings = WireJson.decodeFromString<SettingsDescribeValue>("""
             {"writable":true,"hasDocument":true,"namespaces":[
               {"ns":"web","schema":{"uid":1,"refs":{"1":{"type":"object","dict":{"searchProvider":2,"fetchProvider":2}},"2":{"type":"string"}}},
                "value":{"searchProvider":"deepseek-official","fetchProvider":"http"},"applies":"live","revision":12},
+              {"ns":"web-search-deepseek","schema":{"uid":7,"refs":{"7":{"type":"object","dict":{"apiKeyEnv":8,"baseURL":8,"maxUses":9}},
+                "8":{"type":"string"},"9":{"type":"number"}}},
+               "value":{"apiKeyEnv":"DEEPSEEK_API_KEY","maxUses":3},"applies":"live","revision":1},
+              {"ns":"web-deepseek-api","schema":{"uid":3,"refs":{"3":{"type":"object","dict":{"count":4,"searchBilling":2,"fetchBilling":2,
+                "searchBaseURL":2,"searchApiKeyEnv":2,"fetchBaseURL":2,"fetchApiKeyEnv":2}},"2":{"type":"string"},"4":{"type":"number"}}},
+               "value":{"count":10,"searchBilling":"auto","fetchBilling":"auto"},"applies":"live","revision":1}
+            ]}
+        """.trimIndent())
+        val providers = WebProviderList(
+            search = listOf(WebProviderInfo("deepseek-search-api"), WebProviderInfo("deepseek-official")),
+            fetch = listOf(WebProviderInfo("http"), WebProviderInfo("deepseek-fetch-api")),
+        )
+        val api = Mockito.mock(DshApiClient::class.java)
+        var current = settings
+        val viewModel = viewModelFor(settings, api, providers)
+        runBlocking {
+            Mockito.`when`(api.settingsMutate(Mockito.anyString(), Mockito.anyList<SettingsPathOpView>(), Mockito.anyLong()))
+                .thenAnswer { request ->
+                    val ns = request.getArgument<String>(0)
+                    val updated = current.namespaces.first { it.ns == ns }.let { section ->
+                        val value = (section.value as JsonObject).toMutableMap().apply {
+                            if (ns == "web") put("searchProvider", JsonPrimitive("deepseek-search-api"))
+                            else put("searchBilling", JsonPrimitive("api-key"))
+                        }
+                        section.copy(revision = section.revision + 1, value = JsonObject(value))
+                    }
+                    current = current.copy(namespaces = current.namespaces.map { if (it.ns == ns) updated else it })
+                    RpcResult.Ok(updated)
+                }
+            Mockito.`when`(api.settingsDescribe()).thenAnswer { RpcResult.Ok(current) }
+        }
+        compose.setContent { DshTheme { PluginManagerScreen(onClose = {}, initialDirectory = PluginDirectory.BuiltIn, viewModel = viewModel) } }
+        compose.onNodeWithText("Web search and fetch").assertExists()
+        compose.onNodeWithText("Shell").assertDoesNotExist()
+        compose.onNodeWithText("Settings", ignoreCase = true).performClick()
+        compose.onNodeWithText("DeepSeek server-side search").performClick()
+        compose.onNodeWithText("DeepSeek Search API").performClick()
+        compose.waitForIdle()
+        runBlocking {
+            Mockito.verify(api).settingsMutate("web",
+                listOf(SettingsPathOpView.Set(listOf("searchProvider"), JsonPrimitive("deepseek-search-api"))), 12L)
+        }
+    }
+
+    @Test fun `built-in web billing writes the chosen capability mode`() {
+        val settings = WireJson.decodeFromString<SettingsDescribeValue>("""
+            {"writable":true,"hasDocument":true,"namespaces":[
+              {"ns":"web","schema":{"uid":1,"refs":{"1":{"type":"object","dict":{"searchProvider":2,"fetchProvider":2}},"2":{"type":"string"}}},
+               "value":{"searchProvider":"deepseek-search-api","fetchProvider":"http"},"applies":"live","revision":12},
+              {"ns":"web-deepseek-api","schema":{"uid":3,"refs":{"3":{"type":"object","dict":{"searchBilling":2,"count":4}},
+                "2":{"type":"string"},"4":{"type":"number"}}},
+               "value":{"count":10,"searchBilling":"auto"},"applies":"live","revision":1}
+            ]}
+        """.trimIndent())
+        val section = settings.namespaces.first { it.ns == "web-deepseek-api" }
+        val providers = WebProviderList(
+            search = listOf(WebProviderInfo("deepseek-search-api"), WebProviderInfo("deepseek-official")),
+            fetch = listOf(WebProviderInfo("http"), WebProviderInfo("deepseek-fetch-api")),
+        )
+        val viewModel = mockViewModel(PluginManagerUiState(settings = settings,
+            webProviderForm = true, webProviders = providers))
+        compose.setContent { DshTheme { PluginManagerScreen(onClose = {}, initialDirectory = PluginDirectory.BuiltIn, viewModel = viewModel) } }
+
+        compose.onNodeWithText("Settings", ignoreCase = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Automatic").performClick()
+        compose.onNodeWithText("DeepSeek API key").performClick()
+        Mockito.verify(viewModel).updateSetting(section, listOf("searchBilling"), JsonPrimitive("api-key"))
+    }
+
+    @Test fun `older Host without the provider list keeps the API-mode search switch`() {
+        val settings = WireJson.decodeFromString<SettingsDescribeValue>("""
+            {"writable":true,"hasDocument":true,"namespaces":[
+              {"ns":"web","schema":{"uid":1,"refs":{"1":{"type":"object","dict":{"searchProvider":2,"fetchProvider":2}},"2":{"type":"string"}}},
+               "value":{"searchProvider":"deepseek-official","fetchProvider":"http"},"applies":"live","revision":4},
               {"ns":"web-search-deepseek","schema":{"type":"object","dict":{"maxUses":{"type":"number"}}},
                "value":{"maxUses":3},"applies":"live","revision":1},
               {"ns":"web-deepseek-api","schema":{"type":"object","dict":{"count":{"type":"number"}}},
                "value":{"count":10},"applies":"live","revision":1}
             ]}
         """.trimIndent())
-        val edits = listOf(
-            SettingsPathOpView.Set(listOf("searchProvider"), JsonPrimitive("deepseek-search-api")),
-            SettingsPathOpView.Set(listOf("fetchProvider"), JsonPrimitive("deepseek-fetch-api")),
-        )
         val api = Mockito.mock(DshApiClient::class.java)
-        runBlocking {
-            Mockito.`when`(api.settingsMutate(Mockito.anyString(), Mockito.anyList<SettingsPathOpView>(), Mockito.anyLong()))
-                .thenReturn(RpcResult.Ok(settings.namespaces.first()))
-        }
         val viewModel = viewModelFor(settings, api)
+        runBlocking {
+            Mockito.`when`(api.webListProviders()).thenReturn(
+                RpcResult.Err(RpcError("gateway/invocation-unavailable", "route missing")))
+        }
         compose.setContent { DshTheme { PluginManagerScreen(onClose = {}, initialDirectory = PluginDirectory.BuiltIn, viewModel = viewModel) } }
-        compose.onNodeWithText("Web search").assertExists()
-        compose.onNodeWithText("Shell").assertDoesNotExist()
+
+        compose.onNodeWithText("Web search and fetch").assertExists()
         compose.onNodeWithText("Settings", ignoreCase = true).performClick()
-        compose.onNode(hasText("Use Search and Fetch APIs") and hasClickAction()).assertIsEnabled().performClick()
         compose.waitForIdle()
-        runBlocking { Mockito.verify(api).settingsMutate("web", edits, 12L) }
+        compose.onNode(hasText("Use Search and Fetch APIs") and hasClickAction()).assertIsEnabled()
+        compose.onNodeWithText("Web search provider").assertDoesNotExist()
     }
 
     @Test fun `built-in setting edits only after opening the field and resets independently`() {
@@ -261,7 +339,8 @@ class PluginSettingsWorkflowTest {
             }]}
         """.trimIndent())
         val viewModel = Mockito.mock(PluginManagerViewModel::class.java)
-        Mockito.`when`(viewModel.state).thenReturn(MutableStateFlow(PluginManagerUiState(settings = settings)))
+        Mockito.`when`(viewModel.state).thenReturn(MutableStateFlow(
+            PluginManagerUiState(settings = settings, webProviderForm = false)))
         compose.setContent { DshTheme { PluginManagerScreen(onClose = {}, initialDirectory = PluginDirectory.BuiltIn, viewModel = viewModel) } }
         compose.onNodeWithText("Settings", ignoreCase = true).performClick()
 
@@ -369,7 +448,191 @@ class PluginSettingsWorkflowTest {
         Mockito.verify(viewModel).togglePlugin(plugin)
     }
 
-    private fun viewModelFor(settings: SettingsDescribeValue, api: DshApiClient): PluginManagerViewModel {
+    @Test fun `computer use card toggles enable and preferences`() {
+        val settings = WireJson.decodeFromString<SettingsDescribeValue>("""
+            {"writable":true,"hasDocument":true,"namespaces":[{
+              "ns":"ui-cua","schema":{"uid":1,"refs":{
+                "1":{"type":"object","dict":{"enabled":2,"blockSystemInput":2,"blockPreview":2,"blockAnimations":2}},
+                "2":{"type":"boolean"}
+              }},
+              "value":{"enabled":true,"blockSystemInput":true,"blockPreview":false,"blockAnimations":false},
+              "applies":"live","revision":3
+            }]}
+        """.trimIndent())
+        val section = settings.namespaces.single()
+        val viewModel = mockViewModel(PluginManagerUiState(settings = settings))
+        compose.setContent { DshTheme { PluginManagerScreen(onClose = {}, initialDirectory = PluginDirectory.BuiltIn, viewModel = viewModel) } }
+
+        compose.onNodeWithText("Computer use").assertExists()
+        compose.onNodeWithContentDescription("Enable computer use").assertIsOn().performClick()
+        Mockito.verify(viewModel).updateSetting(section, listOf("enabled"), JsonPrimitive(false))
+        compose.onNodeWithText("Settings", ignoreCase = true).performClick()
+        compose.onNode(hasText("Show operation animations") and hasClickAction()).performScrollTo().performClick()
+        Mockito.verify(viewModel).updateSetting(section, listOf("blockAnimations"), JsonPrimitive(true))
+        compose.onNode(hasText("Allow requests to use the system mouse and keyboard") and hasClickAction())
+            .performScrollTo().performClick()
+        Mockito.verify(viewModel).updateSetting(section, listOf("blockSystemInput"), JsonPrimitive(false))
+    }
+
+    @Test fun `subagent default model choice writes the chosen route`() {
+        val settings = WireJson.decodeFromString<SettingsDescribeValue>("""
+            {"writable":true,"hasDocument":true,"namespaces":[{
+              "ns":"subagent-model-selection-settings","schema":{"uid":10,"refs":{
+                "10":{"type":"object","dict":{"enabled":11,"allowedModels":12,"defaultModel":13}},
+                "11":{"type":"boolean"},
+                "12":{"type":"array","inner":14},
+                "14":{"type":"object","dict":{"provider":15,"model":15}},
+                "15":{"type":"string"},
+                "13":{"type":"object","dict":{"provider":15,"model":15}}
+              }},"value":{"enabled":false,"allowedModels":[]},"applies":"live","revision":2
+            }]}
+        """.trimIndent())
+        val section = settings.namespaces.single()
+        val catalog = WireJson.decodeFromString<ModelCatalog>("""
+            {"default":{"provider":"example","model":"alpha"},"groups":[{"id":"example","name":"Example","models":[
+              {"id":"alpha","name":"Alpha"},{"id":"beta","name":"Beta"}
+            ]}]}
+        """.trimIndent())
+        val api = Mockito.mock(DshApiClient::class.java)
+        val viewModel = viewModelFor(settings, api)
+        runBlocking {
+            Mockito.`when`(api.modelCatalog()).thenReturn(RpcResult.Ok(catalog))
+            Mockito.`when`(api.settingsMutate(Mockito.anyString(), Mockito.anyList<SettingsPathOpView>(), Mockito.anyLong()))
+                .thenReturn(RpcResult.Ok(section))
+        }
+        compose.setContent { DshTheme { PluginManagerScreen(onClose = {}, initialDirectory = PluginDirectory.BuiltIn, viewModel = viewModel) } }
+
+        compose.onNodeWithText("Subagents").assertExists()
+        compose.onNodeWithText("Settings", ignoreCase = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Edit: Default Subagent model").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Beta · Example").performScrollTo().performClick()
+        compose.waitForIdle()
+        runBlocking {
+            Mockito.verify(api).settingsMutate("subagent-model-selection-settings", listOf(
+                SettingsPathOpView.Set(listOf("defaultModel"),
+                    JsonObject(mapOf("provider" to JsonPrimitive("example"), "model" to JsonPrimitive("beta")))),
+            ), 2L)
+        }
+    }
+
+    @Test fun `timeline plugin settings choose the Host language setting`() {
+        val settings = WireJson.decodeFromString<SettingsDescribeValue>("""
+            {"writable":true,"hasDocument":true,"namespaces":[{
+              "ns":"timeline-experimental","schema":{"type":"object","dict":{}},
+              "value":{"language":"ui","progressDecimals":2},"applies":"live","revision":4
+            }]}
+        """.trimIndent())
+        val section = settings.namespaces.single()
+        val bundle = PluginManagerBundleInfo(name = "@deepseek-ai/dsh-timeline", official = true,
+            availability = "installation", enabled = true, installed = true)
+        val viewModel = mockViewModel(PluginManagerUiState(bundles = listOf(bundle), settings = settings))
+        compose.setContent { DshTheme { PluginManagerScreen(onClose = {}, initialDirectory = PluginDirectory.Experimental, viewModel = viewModel) } }
+
+        compose.onNodeWithText("Settings", ignoreCase = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Follow app").performScrollTo().performClick()
+        compose.onNodeWithText("English").performClick()
+        Mockito.verify(viewModel).updateSetting(section, listOf("language"), JsonPrimitive("en"))
+    }
+
+    @Test fun `forge worktree setting opens from its bundle and writes the row namespace`() {
+        val settings = WireJson.decodeFromString<SettingsDescribeValue>("""
+            {"writable":true,"hasDocument":true,"namespaces":[{
+              "ns":"worktree","schema":{"uid":1,"refs":{"1":{"type":"object","dict":{"retainOnArchive":2}},
+                "2":{"type":"boolean"}}},
+              "value":{"retainOnArchive":false},"applies":"live","revision":6
+            }]}
+        """.trimIndent())
+        val section = settings.namespaces.single()
+        val bundle = PluginManagerBundleInfo(name = "@deepseek-ai/dsh-experimental-forge-bundle", official = true,
+            availability = "installation", enabled = true, installed = true,
+            rows = listOf(PluginManagerBundleRow("worktree", "worktree-host")))
+        val viewModel = mockViewModel(PluginManagerUiState(bundles = listOf(bundle), settings = settings))
+        compose.setContent { DshTheme { PluginManagerScreen(onClose = {}, initialDirectory = PluginDirectory.Experimental, viewModel = viewModel) } }
+
+        compose.onNodeWithText("Settings", ignoreCase = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Keep worktrees when archiving").performScrollTo().performClick()
+        Mockito.verify(viewModel).updateSetting(section, listOf("retainOnArchive"), JsonPrimitive(true))
+    }
+
+    @Test fun `reasoning translation provider choice writes the plugin setting`() {
+        val settings = WireJson.decodeFromString<SettingsDescribeValue>("""
+            {"writable":true,"hasDocument":true,"namespaces":[{
+              "ns":"cot-translation","schema":{"type":"object","dict":{"provider":{"type":"string"},"targetLanguage":{"type":"string"}}},
+              "value":{"provider":"bing","targetLanguage":"auto"},"applies":"live","revision":2
+            }]}
+        """.trimIndent())
+        val section = settings.namespaces.single()
+        val snapshot = WireJson.decodeFromString<CotTranslationSnapshot>("""
+            {"preferences":{"provider":"bing","targetLanguage":"auto"},"availableProviders":["bing","google"]}
+        """.trimIndent())
+        val bundle = PluginManagerBundleInfo(name = "@deepseek-ai/dsh-experimental-cot-translation-bundle",
+            official = true, availability = "installation", enabled = true, installed = true)
+        val viewModel = mockViewModel(PluginManagerUiState(
+            bundles = listOf(bundle), settings = settings, cotTranslation = snapshot))
+        compose.setContent { DshTheme { PluginManagerScreen(onClose = {}, initialDirectory = PluginDirectory.Experimental, viewModel = viewModel) } }
+
+        compose.onNodeWithText("Settings", ignoreCase = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Bing").performScrollTo().performClick()
+        compose.onNodeWithText("Google").performClick()
+        Mockito.verify(viewModel).updateSetting(section, listOf("provider"), JsonPrimitive("google"))
+    }
+
+    @Test fun `voice input settings configure and prepare a provider`() {
+        val catalog = WireJson.decodeFromString<SpeechCatalog>("""
+            {"providers":[
+              {"id":"local","name":"Local speech","location":"host-local","languages":["auto","en"],
+               "preparation":{"phase":"unprepared"}},
+              {"id":"cloud","name":"DeepSeek cloud","location":"cloud","languages":["auto"],
+               "preparation":{"phase":"ready"}}
+             ],
+             "selection":{"mode":"auto","providerId":"local","language":"auto"}}
+        """.trimIndent())
+        val bundle = PluginManagerBundleInfo(name = "@deepseek-ai/dsh-experimental-voice-input-bundle",
+            official = true, availability = "installation", enabled = true, installed = true)
+        val viewModel = mockViewModel(PluginManagerUiState(bundles = listOf(bundle)))
+        Mockito.`when`(viewModel.speechFollow()).thenReturn(flowOf(catalog))
+        compose.setContent { DshTheme { PluginManagerScreen(onClose = {}, initialDirectory = PluginDirectory.Experimental, viewModel = viewModel) } }
+
+        compose.onNodeWithText("Settings", ignoreCase = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Download and prepare").performScrollTo().performClick()
+        Mockito.verify(viewModel).prepareSpeech("local")
+        compose.onNodeWithText("Automatic").performScrollTo().performClick()
+        compose.onNode(hasText("Local speech") and hasClickAction()).performClick()
+        Mockito.verify(viewModel).configureSpeech("local", null)
+    }
+
+    @Test fun `read aloud settings choose and save a voice`() {
+        val status = WireJson.decodeFromString<ReadAloudStatus>("""
+            {"state":"ready","synthesis":{"voices":["stella","tide"],"voice":"stella"}}
+        """.trimIndent())
+        val bundle = PluginManagerBundleInfo(name = "@deepseek-ai/dsh-read-aloud-bundle",
+            official = true, availability = "installation", enabled = true, installed = true)
+        val viewModel = mockViewModel(PluginManagerUiState(bundles = listOf(bundle)))
+        Mockito.`when`(viewModel.readAloudFollow()).thenReturn(flowOf(status))
+        compose.setContent { DshTheme { PluginManagerScreen(onClose = {}, initialDirectory = PluginDirectory.Experimental, viewModel = viewModel) } }
+
+        compose.onNodeWithText("Settings", ignoreCase = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Stella (female)").performScrollTo().performClick()
+        compose.onNodeWithText("Tide (male)").performClick()
+        Mockito.verify(viewModel).configureReadAloud("tide")
+    }
+
+    private fun mockViewModel(state: PluginManagerUiState): PluginManagerViewModel {
+        val viewModel = Mockito.mock(PluginManagerViewModel::class.java)
+        Mockito.`when`(viewModel.state).thenReturn(MutableStateFlow(state))
+        return viewModel
+    }
+
+    private fun viewModelFor(settings: SettingsDescribeValue, api: DshApiClient,
+        webProviders: WebProviderList = WebProviderList(),
+    ): PluginManagerViewModel {
         val manager = Mockito.mock(ConnectionManager::class.java)
         Mockito.`when`(manager.state).thenReturn(MutableStateFlow(ConnectionUiState(
             phase = ConnectionPhase.CONNECTED, host = HostConfig("test-host", "Test host", "example.test", 3080),
@@ -381,6 +644,8 @@ class PluginSettingsWorkflowTest {
             Mockito.`when`(api.listPluginManagerBundles()).thenReturn(RpcResult.Ok(emptyList()))
             Mockito.`when`(api.listPluginManagerPlugins()).thenReturn(RpcResult.Ok(emptyList()))
             Mockito.`when`(api.settingsDescribe()).thenReturn(RpcResult.Ok(settings))
+            Mockito.`when`(api.webListProviders()).thenReturn(RpcResult.Ok(webProviders))
+            Mockito.`when`(api.cotTranslationLimits()).thenReturn(RpcResult.Ok(CotTranslationSnapshot()))
             Mockito.`when`(api.listPluginManagerVersionExemptions()).thenReturn(RpcResult.Ok(PluginManagerVersionExemptions(emptyMap(), emptyList())))
         }
         return PluginManagerViewModel(manager, RuntimeEnvironment.getApplication())

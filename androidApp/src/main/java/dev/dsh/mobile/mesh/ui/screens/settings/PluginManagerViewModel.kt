@@ -37,11 +37,16 @@ import dev.dsh.mobile.mesh.core.wire.dto.ModelCatalog
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsDescribeValue
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsNamespaceView
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsPathOpView
+import dev.dsh.mobile.mesh.core.wire.dto.WebProviderList
+import dev.dsh.mobile.mesh.core.wire.dto.CotTranslationSnapshot
+import dev.dsh.mobile.mesh.core.wire.dto.ReadAloudStatus
+import dev.dsh.mobile.mesh.core.wire.dto.SpeechCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -108,6 +113,14 @@ data class PluginManagerUiState(
     val modelCatalogUnavailable: Boolean = false,
     val webCredentialRef: String? = null,
     val webCredential: CredentialInfo? = null,
+    /** Registered search and fetch providers for the provider-menu Web search page. */
+    val webProviders: WebProviderList? = null,
+    val webProvidersFailed: Boolean = false,
+    /** True for the provider-menu page, false for the legacy API switch; null until a Host answer. */
+    val webProviderForm: Boolean? = null,
+    /** Accepted reasoning translation providers and preferences for the CoT settings page. */
+    val cotTranslation: CotTranslationSnapshot? = null,
+    val cotTranslationFailed: Boolean = false,
     val loading: Boolean = false,
     val busy: Boolean = false,
     val message: String? = null,
@@ -164,14 +177,23 @@ class PluginManagerViewModel @Inject constructor(
     private var followedAccount: Pair<String, String>? = null
     private var openedAuthorization: String? = null
 
-    private fun webCredentialNamespace(settings: SettingsDescribeValue?): String {
+    private fun webCredentialNamespace(settings: SettingsDescribeValue?,
+        providerForm: Boolean? = _state.value.webProviderForm,
+    ): String {
+        // The provider-menu page edits only the legacy Messages key; the DeepSeek API keys
+        // follow the Models page's account or key selection.
+        if (providerForm == true) return WEB_MESSAGES_SETTINGS
         val selection = settings?.namespaces?.firstOrNull { it.ns == WEB_SETTINGS }?.value as? JsonObject
         return if ((selection?.get("searchProvider") as? JsonPrimitive)?.content == DEEPSEEK_SEARCH_API)
             WEB_API_SETTINGS else WEB_MESSAGES_SETTINGS
     }
 
-    private fun webCredentialRef(settings: SettingsDescribeValue?): String? {
-        val selected = settings?.namespaces?.firstOrNull { it.ns == webCredentialNamespace(settings) } ?: return null
+    private fun webCredentialRef(settings: SettingsDescribeValue?,
+        providerForm: Boolean? = _state.value.webProviderForm,
+    ): String? {
+        val selected = settings?.namespaces?.firstOrNull {
+            it.ns == webCredentialNamespace(settings, providerForm)
+        } ?: return null
         return (selected.value as? JsonObject)?.get("apiKeyEnv")
             ?.let { it as? JsonPrimitive }?.takeIf { it.isString }?.content
             ?.takeIf { it.isNotBlank() } ?: "DEEPSEEK_API_KEY"
@@ -191,6 +213,47 @@ class PluginManagerViewModel @Inject constructor(
                 loadFromHost()
                 _state.update { it.copy(loading = false) }
             }
+        }
+    }
+
+    /** The live speech recognition readiness stream for the current Host generation. */
+    internal fun speechFollow(): Flow<SpeechCatalog>? =
+        connectionManager.generation?.mux?.speechFollow()
+
+    /** The live read-aloud status stream for the current Host generation. */
+    internal fun readAloudFollow(): Flow<ReadAloudStatus>? =
+        connectionManager.generation?.mux?.readAloudFollow()
+
+    /** Persist the recognition provider or language preference. */
+    fun configureSpeech(providerId: String? = null, language: String? = null) {
+        if (providerId == null && language == null) return
+        pluginSettingsCall { it.speechConfigure(providerId, language) }
+    }
+
+    /** Start or join the Host-owned preparation task for one recognition provider. */
+    fun prepareSpeech(providerId: String) {
+        pluginSettingsCall { it.speechPrepare(providerId) }
+    }
+
+    /** Cancel a recognition provider's preparation task. */
+    fun cancelSpeechPreparation(providerId: String) {
+        pluginSettingsCall { it.speechCancelPreparation(providerId) }
+    }
+
+    /** Save the voice later read-aloud readings use. */
+    fun configureReadAloud(voice: String) {
+        pluginSettingsCall { it.readAloudConfigure(voice) }
+    }
+
+    private fun pluginSettingsCall(block: suspend (DshApiClient) -> RpcResult<JsonElement>) {
+        viewModelScope.launch {
+            val api = connectionManager.connectedApi ?: return@launch
+            val generation = connectionManager.generation ?: return@launch
+            if (!sameHost()) return@launch
+            val result = block(api)
+            if (result is RpcResult.Err && api === connectionManager.connectedApi &&
+                generation == connectionManager.generation
+            ) _state.update { it.copy(error = context.getString(R.string.plugins_native_settings_failed)) }
         }
     }
 
@@ -508,6 +571,22 @@ class PluginManagerViewModel @Inject constructor(
         ))
     }
 
+    /** Set the route a Subagent uses when its delegation names none; absent inherits the parent route. */
+    fun setSubagentDefaultModel(namespace: SettingsNamespaceView, route: Pair<String, String>?) {
+        if (namespace.ns != SUBAGENT_MODEL_SETTINGS) return
+        if (route != null && (route.first.isBlank() || route.second.isBlank())) return
+        val value = route?.let { (provider, model) ->
+            JsonObject(mapOf("provider" to JsonPrimitive(provider), "model" to JsonPrimitive(model)))
+        }
+        val base = (namespace.base as? JsonObject)?.get("defaultModel")
+        // A route equal to the deployment default needs no user-layer entry.
+        val op = when {
+            value == null || value == base -> SettingsPathOpView.Unset(listOf("defaultModel"))
+            else -> SettingsPathOpView.Set(listOf("defaultModel"), value)
+        }
+        mutateSettings(namespace, listOf(op))
+    }
+
     /** Commit the allowance and its mode together; an empty selection must turn the mode off. */
     fun setSubagentModels(namespace: SettingsNamespaceView, selected: Set<Pair<String, String>>) {
         if (namespace.ns != SUBAGENT_MODEL_SETTINGS || selected.any { (provider, model) -> provider.isBlank() || model.isBlank() }) return
@@ -626,20 +705,54 @@ class PluginManagerViewModel @Inject constructor(
         }
     }
 
+    /** Whether the served settings declare the provider-menu billing fields; older Hosts keep the API switch. */
+    private fun webProviderSchemaCurrent(settings: SettingsDescribeValue?): Boolean {
+        val api = settings?.namespaces?.firstOrNull { it.ns == WEB_API_SETTINGS } ?: return false
+        val fields = (SettingsSchema(api.schema).root?.get("dict") as? JsonObject)?.keys.orEmpty()
+        return "searchBilling" in fields || "fetchBilling" in fields
+    }
+
     private suspend fun refreshSpecialSettings(api: dev.dsh.mobile.mesh.core.wire.DshApiClient, generation: HostGeneration, settings: SettingsDescribeValue?) {
-        val ref = webCredentialRef(settings)
+        val webServed = settings?.namespaces?.any { it.ns == WEB_SETTINGS } == true
+        val providers = if (webServed) api.webListProviders() else null
+        val providerList = (providers as? RpcResult.Ok)?.value
+        // The provider menu needs the Host list. A failed read on a provider-menu Host keeps
+        // that page with a retry; a Host without the route keeps the legacy API switch.
+        val providerForm = when {
+            !webServed -> false
+            providerList != null -> true
+            else -> webProviderSchemaCurrent(settings)
+        }
+        val ref = webCredentialRef(settings, providerForm)
         val catalog = if (settings?.namespaces?.any { it.ns == SUBAGENT_MODEL_SETTINGS } == true)
             api.modelCatalog() else null
+        val cotServed = settings?.namespaces?.any { it.ns == COT_TRANSLATION_SETTINGS } == true
+        val cot = if (cotServed) api.cotTranslationLimits() else null
         val credential = ref?.let { api.credentialsDescribe(listOf(it)) }
         if (!sameHost() || api !== connectionManager.connectedApi ||
             settingsGeneration !== generation || generation !== connectionManager.generation ||
-            _state.value.settings !== settings || webCredentialRef(_state.value.settings) != ref) return
+            _state.value.settings !== settings) return
         _state.update { it.copy(
             modelCatalog = (catalog as? RpcResult.Ok)?.value,
             modelCatalogUnavailable = catalog is RpcResult.Err,
             webCredentialRef = ref,
             webCredential = (credential as? RpcResult.Ok)?.value?.get(ref),
+            webProviders = providerList,
+            webProvidersFailed = providerForm && providers is RpcResult.Err,
+            webProviderForm = providerForm,
+            cotTranslation = (cot as? RpcResult.Ok)?.value,
+            cotTranslationFailed = cotServed && cot is RpcResult.Err,
         ) }
+    }
+
+    /** Re-read the provider list and credential after a failed Web search settings read. */
+    fun retryWebProviders() {
+        viewModelScope.launch {
+            val api = connectionManager.connectedApi ?: return@launch
+            val generation = connectionManager.generation ?: return@launch
+            if (!sameHost() || settingsGeneration != generation) return@launch
+            refreshSpecialSettings(api, generation, _state.value.settings)
+        }
     }
 
     private suspend fun loadFromHost() {
@@ -651,6 +764,8 @@ class PluginManagerViewModel @Inject constructor(
         fun clearSnapshot(error: String) {
             _state.update { it.copy(bundles = emptyList(), plugins = emptyList(), settings = null,
                 modelCatalog = null, modelCatalogUnavailable = false, webCredentialRef = null, webCredential = null,
+                webProviders = null, webProvidersFailed = false, webProviderForm = null,
+                cotTranslation = null, cotTranslationFailed = false,
                 versionExemptions = null, inspection = null, inspectionSpec = null,
                 pendingBuilds = emptyList(), pendingInstallSpec = null,
                 versionList = null, versionListBundleName = null,
@@ -684,6 +799,8 @@ class PluginManagerViewModel @Inject constructor(
             plugins = (plugins as? RpcResult.Ok)?.value.orEmpty(),
             settings = (settings as? RpcResult.Ok)?.value,
             modelCatalog = null, modelCatalogUnavailable = false, webCredentialRef = null, webCredential = null,
+            webProviders = null, webProvidersFailed = false, webProviderForm = null,
+            cotTranslation = null, cotTranslationFailed = false,
             versionExemptions = (exemptions as? RpcResult.Ok)?.value,
             error = it.error ?: (plugins as? RpcResult.Err)?.error?.let { error -> "${error.code}: ${error.message}" },
         ) }

@@ -111,6 +111,8 @@ When the Host enables the official `@deepseek-ai/dsh-timeline` plugin, the app r
 
 Settings includes Remote connection when the Host composes the `remoteConnection` plugin: the app mirrors the access address with its token-bearing login link, QR login, pairing approvals, and device management; a Host without the plugin reports the feature as unavailable. On connection and before opening the in-app Web page, the app reads `remoteConnection/loginUrl` to refresh the saved process launch token, so Web opens always use the current token; older Hosts keep using the saved token. The app's own connection can sign in with the launch token, an owner-approved pairing code, or a scanned login QR code.
 
+The built-in plugin settings on the Plugins page now include the Computer use item when the Host serves its `ui-cua` entry, with enable and preference switches; the Subagents default model route; and the Web search and fetch provider picker with per-capability billing. Hosts without the provider list keep the API-mode search switch. Bundle settings also show the supported plugin pages: Timeline settings, the Forge worktree and GitHub/GitLab host lists, reasoning translation provider selection, voice-input service/language/preparation controls, and read-aloud voice selection. Each section stays hidden until the Host serves its settings namespace or Remote. The app does not yet support the Computer use native permission panel, voice-input microphone setup, read-aloud audition, the IM bots page, or the developer Inspector row.
+
 ## Project structure
 
 | Path | Purpose |

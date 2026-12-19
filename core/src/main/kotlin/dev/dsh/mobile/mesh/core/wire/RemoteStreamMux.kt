@@ -4,6 +4,8 @@ import dev.dsh.mobile.mesh.core.wire.dto.ConnectorAccountsView
 import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsCustomServersList
 import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionConnectProgress
 import dev.dsh.mobile.mesh.core.wire.dto.ExecHostOptionHost
+import dev.dsh.mobile.mesh.core.wire.dto.ReadAloudStatus
+import dev.dsh.mobile.mesh.core.wire.dto.SpeechCatalog
 import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionTimeoutEvent
 import dev.dsh.mobile.mesh.core.wire.dto.UserQuestionWaitRemaining
 import dev.dsh.mobile.mesh.core.wire.dto.RemoteStreamClientMessage
@@ -434,6 +436,14 @@ class RemoteStreamMux(
      */
     fun connectorAccountsWatch(): Flow<ConnectorAccountsView> =
         openStream("connectorAccounts/watch").map { decodeFromJsonElement(ConnectorAccountsView.serializer(), it) }
+
+    /** `speech/follow` — provider readiness and the selected recognition service. */
+    fun speechFollow(): Flow<SpeechCatalog> =
+        openStream("speech/follow").map { decodeFromJsonElement(SpeechCatalog.serializer(), it) }
+
+    /** `readAloud/follow` — whether reading can start and the configured voices. */
+    fun readAloudFollow(): Flow<ReadAloudStatus> =
+        openStream("readAloud/follow").map { decodeFromJsonElement(ReadAloudStatus.serializer(), it) }
 
     /** Tear the socket down and fail every open logical stream. Idempotent. */
     fun close() {
