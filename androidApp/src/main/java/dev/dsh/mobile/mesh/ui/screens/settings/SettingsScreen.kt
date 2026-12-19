@@ -418,6 +418,9 @@ fun SettingsScreen(
         HarnessWebScreen(
             loadUrl = viewModel::prepareWebUrl,
             sessionCookie = viewModel::webSessionCookie,
+            // A relay origin is a loopback literal; the harness certificate names the host the
+            // native clients already verify against.
+            certificateHost = connectionState.host?.takeIf { it.useTls }?.tlsServerName,
             onClose = { webOpen = false },
         )
     }

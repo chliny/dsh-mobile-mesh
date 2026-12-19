@@ -2,12 +2,16 @@ package dev.dsh.mobile.mesh.ui.screens.settings
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.http.SslCertificate
+import android.net.http.SslError
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -56,7 +60,11 @@ import dev.dsh.mobile.mesh.R
 import dev.dsh.mobile.mesh.ui.theme.DsSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import okhttp3.internal.tls.OkHostnameVerifier
+import java.io.ByteArrayInputStream
 import java.net.URLEncoder
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 
 /**
  * The authenticated entrance of the Host's own Web UI.
@@ -87,6 +95,38 @@ internal fun harnessCookieOriginMatches(baseUrl: String, harnessAuthority: Strin
 }
 
 /**
+ * Whether a WebView SSL error is only the relay's name over the harness's own certificate.
+ *
+ * A relay is dialled as `https://127.0.0.1:<port>` while TLS still terminates at the harness,
+ * whose certificate names [certificateHost]. The app's OkHttp clients verify against that name
+ * (see `forTlsEndpoint`), but a WebView cannot be given a hostname verifier, so it is left
+ * comparing the certificate with the loopback literal. Only that mismatch is accepted, and only
+ * when the presented certificate really covers the harness host: an untrusted chain or any other
+ * error stays fatal.
+ */
+internal fun acceptsHarnessCertificate(
+    primaryError: Int,
+    certificate: X509Certificate?,
+    certificateHost: String?,
+): Boolean {
+    if (certificateHost.isNullOrBlank() || certificate == null) return false
+    if (primaryError != SslError.SSL_IDMISMATCH) return false
+    return OkHostnameVerifier.verify(certificateHost, certificate)
+}
+
+/** The leaf certificate of a WebView [SslCertificate], for [acceptsHarnessCertificate]. */
+@Suppress("DEPRECATION")
+private fun SslCertificate.x509Certificate(): X509Certificate? {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return x509Certificate
+    // Before Q the certificate is only reachable through the saved state bundle.
+    val bytes = SslCertificate.saveState(this)?.getByteArray("x509-certificate") ?: return null
+    return runCatching {
+        CertificateFactory.getInstance("X.509")
+            .generateCertificate(ByteArrayInputStream(bytes)) as X509Certificate
+    }.getOrNull()
+}
+
+/**
  * The whole Web UI. It is the only general way to render plugin pages: every plugin's
  * configuration page is a browser-half component registered into the Web shell, and the native
  * screens deliberately do not generate forms the Web does not show.
@@ -97,7 +137,7 @@ internal fun harnessCookieOriginMatches(baseUrl: String, harnessAuthority: Strin
  */
 @Composable
 internal fun HarnessWebScreen(loadUrl: suspend () -> String?, sessionCookie: suspend () -> String?,
-    onClose: () -> Unit) {
+    certificateHost: String?, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pageUrl by remember { mutableStateOf<String?>(null) }
@@ -284,6 +324,24 @@ internal fun HarnessWebScreen(loadUrl: suspend () -> String?, sessionCookie: sus
                                             if (request.isForMainFrame && response.statusCode == 401) {
                                                 loading = false
                                                 authFailed = true
+                                            }
+                                        }
+
+                                        override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                                            val accepted = acceptsHarnessCertificate(
+                                                error.primaryError,
+                                                error.certificate.x509Certificate(),
+                                                certificateHost,
+                                            )
+                                            if (accepted) {
+                                                handler.proceed()
+                                            } else {
+                                                // onPageFinished still runs after a rejected handshake;
+                                                // keep the failure surface instead of clearing it.
+                                                mainFrameError = true
+                                                loading = false
+                                                failed = true
+                                                handler.cancel()
                                             }
                                         }
 
