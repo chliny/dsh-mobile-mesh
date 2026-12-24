@@ -244,6 +244,31 @@ data class SessionFollowRequest(
     @SerialName("activate") val activate: Boolean? = null,
 )
 
+/**
+ * Logical Session metadata carried by a `session/follow` opening snapshot (harness 0.4.0-alpha.1).
+ *
+ * The App reads [cwd] as the original project directory; a Session may also move its working
+ * directory through projections. Older Hosts omit `cwd` and some fields, so every non-node member
+ * has a default and decoding never requires the newer shape.
+ */
+@Serializable
+data class SessionWireHeader(
+    @SerialName("version") val version: Int = 0,
+    @SerialName("id") val id: String = "",
+    @SerialName("createdAt") val createdAt: Long = 0,
+    /** Original project directory of the Session; absent when the Host did not record one. */
+    @SerialName("cwd") val cwd: String? = null,
+    @SerialName("parentSession") val parentSession: String? = null,
+    @SerialName("isSeeded") val isSeeded: Boolean = false,
+    @SerialName("origin") val origin: String? = null,
+    @SerialName("delegationDepth") val delegationDepth: Int? = null,
+    @SerialName("agentPreset") val agentPreset: String? = null,
+)
+
+/** Decode a snapshot header leniently; a malformed header does not discard the transcript. */
+fun SessionFollowFrame.Snapshot.decodeHeader(): SessionWireHeader? =
+    runCatching { decodeFromJsonElement(SessionWireHeader.serializer(), header) }.getOrNull()
+
 // ============================================================================================
 // Assistant stream (harness 0.1.3)
 // ============================================================================================
@@ -684,6 +709,20 @@ sealed class WorkspaceFollowFrame {
         @SerialName("pinnedSessionIds") val pinnedSessionIds: List<String> = emptyList(),
     ) : WorkspaceFollowFrame()
 
+    /** One saved environment was added or changed (harness 0.4.0-alpha.1). */
+    @Serializable
+    data class Environment(
+        @SerialName("type") override val type: String = "environment",
+        @SerialName("environment") val environment: EnvironmentView,
+    ) : WorkspaceFollowFrame()
+
+    /** One saved environment was removed (harness 0.4.0-alpha.1). */
+    @Serializable
+    data class EnvironmentRemoved(
+        @SerialName("type") override val type: String = "environmentRemoved",
+        @SerialName("environmentId") val environmentId: String,
+    ) : WorkspaceFollowFrame()
+
     /** A frame of an unknown `type`, preserved verbatim. */
     data class Unknown(
         override val type: String,
@@ -713,6 +752,10 @@ object WorkspaceFollowFrameSerializer : KSerializer<WorkspaceFollowFrame> {
                 encodeToJsonElement(WorkspaceFollowFrame.Archived.serializer(), value)
             is WorkspaceFollowFrame.Pinned ->
                 encodeToJsonElement(WorkspaceFollowFrame.Pinned.serializer(), value)
+            is WorkspaceFollowFrame.Environment ->
+                encodeToJsonElement(WorkspaceFollowFrame.Environment.serializer(), value)
+            is WorkspaceFollowFrame.EnvironmentRemoved ->
+                encodeToJsonElement(WorkspaceFollowFrame.EnvironmentRemoved.serializer(), value)
             is WorkspaceFollowFrame.Unknown -> value.raw
         }
         (encoder as JsonEncoder).encodeJsonElement(json)
@@ -728,6 +771,8 @@ object WorkspaceFollowFrameSerializer : KSerializer<WorkspaceFollowFrame> {
             "order" -> decodeFromJsonElement(WorkspaceFollowFrame.Order.serializer(), json)
             "archived" -> decodeFromJsonElement(WorkspaceFollowFrame.Archived.serializer(), json)
             "pinned" -> decodeFromJsonElement(WorkspaceFollowFrame.Pinned.serializer(), json)
+            "environment" -> decodeFromJsonElement(WorkspaceFollowFrame.Environment.serializer(), json)
+            "environmentRemoved" -> decodeFromJsonElement(WorkspaceFollowFrame.EnvironmentRemoved.serializer(), json)
             else -> WorkspaceFollowFrame.Unknown(type, json)
         }
     }

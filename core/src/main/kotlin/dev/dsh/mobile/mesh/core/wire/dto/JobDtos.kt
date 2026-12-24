@@ -55,9 +55,16 @@ data class JobView(
     @SerialName("id") val id: String,
     @SerialName("kind") val kind: String,
     @SerialName("label") val label: String,
+    /** Human-readable description shown as the UI heading when present (harness 0.4.0-alpha.1). */
+    @SerialName("description") val description: String? = null,
     @SerialName("status") val status: JobStatus,
     @SerialName("startedAt") val startedAt: Long,
     @SerialName("owner") val owner: String? = null,
+    /**
+     * True while a foreground caller still awaits this job before promotion. Current Hosts omit
+     * attached jobs from `job/list`/`job/follow` rows until they detach; old Hosts omit the field.
+     */
+    @SerialName("attached") val attached: Boolean? = null,
     @SerialName("outputLimitBytes") val outputLimitBytes: Long? = null,
     @SerialName("progress") val progress: String? = null,
     @SerialName("detail") val detail: String? = null,

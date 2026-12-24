@@ -32,7 +32,11 @@ DeepSeek Harness host पर commands चला और files पढ़/लिख
 
 ## संगतता और प्रोटोकॉल baseline
 
-वर्तमान में DeepSeek Harness `v0.3.0-rc.4` (`9e7a095561`) तक संगतता है।
+वर्तमान में DeepSeek Harness `v0.4.0-alpha.1` (`e018ed8b99`) तक संगतता है।
+
+Harness 0.4.0-alpha.1 सहेजे गए वर्कस्पेस एनवायरनमेंट (`workspace/updateEnvironment`, `workspace/checkResources` और follow के environment फ्रेम), `session/resumeQueue`, निर्देशिका वाला follow हेडर, नए सत्र के worktree के लिए अलग `worktreeUi` नेमस्पेस, `agentPresets/label`, वैकल्पिक जॉब विवरण, शेड्यूल कार्यों के Workspace लक्ष्य और मॉडल कैटलॉग में सहायक मॉडल विकल्प जोड़ता है। ऐप workspace फ़ोल्डर संपादित करता है और सहायक मॉडल विकल्प तभी दिखाता है जब `workspace/follow` और `models/catalog` ये आकार प्रकाशित करें; अन्यथा पुराने Host केवल नाम बदलना रखते हैं, सहायक अनुभाग छिपाते हैं, और `worktreeUi/follow` के अनुपस्थित बताए जाने पर पुरानी `forgePanel` worktree विधियाँ उपयोग करते हैं। कतार फिर से शुरू करना उपयोगकर्ता-चालित कार्रवाई है; रूट न होने पर उत्परिवर्तन से जाँच किए बिना असमर्थ बताया जाता है। शेड्यूल कार्य Host द्वारा लौटाया Workspace दिखाते हैं, पर सुरक्षित capability probe के बिना नया `workspaceId` नहीं भेजते; environment घटनाएँ ट्रांसक्रिप्ट में नहीं दिखतीं।
+
+सेटिंग्स → Webhooks पृष्ठ Host द्वारा उपलब्ध `@deepseek-ai/dsh-webhook-github` अनुकूलकों को प्रबंधित करता है: प्रकाशित कॉन्फ़िगरेशन संपादित करता है, प्रबंधित प्रोफ़ाइल प्रविष्टियाँ चालू/बंद करता है, और Host क्रेडेंशियल API से प्रत्येक अनुकूलक का साइनिंग क्रेडेंशियल सहेजता या हटाता है। Webhook नियम Host प्रोफ़ाइल के मॉड्यूल ही रहते हैं क्योंकि Harness नियम CRUD या डिलीवरी इतिहास API उपलब्ध नहीं कराता।
 
 ऐप version number से capabilities नहीं मान लेता; कनेक्शन पर यह Host के interfaces की जाँच करके तय करता है कि कोई capability उपलब्ध है या नहीं और किस पीढ़ी का interface इस्तेमाल करना है, और पुराने Host के साथ भी काम करता रहता है।
 

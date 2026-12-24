@@ -486,6 +486,7 @@ class SessionAddedNotificationFlowTest {
         val store: SessionStore
 
         init {
+            runBlocking { stubSessionMetadata(api) }
             `when`(connection.generation).thenReturn(
                 HostGeneration(HostDescription("/home"), "g1", mock(RemoteStreamMux::class.java)),
             )

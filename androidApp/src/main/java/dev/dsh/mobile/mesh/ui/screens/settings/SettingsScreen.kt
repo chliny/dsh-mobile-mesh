@@ -427,6 +427,7 @@ fun SettingsScreen(
     when (hostSection) {
         HostSettingsSection.Agent -> AgentSettings(onClose = { hostSection = null })
         HostSettingsSection.Models -> HostModelsSettings(onClose = { hostSection = null })
+        HostSettingsSection.Webhooks -> WebhookSettingsPage(onClose = { hostSection = null })
         HostSettingsSection.RemoteConnection -> RemoteConnectionSettingsPage(onClose = { hostSection = null })
         null -> Unit
     }
@@ -552,6 +553,7 @@ fun SettingsScreen(
 private enum class HostSettingsSection(@StringRes val title: Int) {
     Agent(R.string.host_agent_settings_title),
     Models(R.string.models_title),
+    Webhooks(R.string.webhooks_title),
     RemoteConnection(R.string.remote_connection_title),
 }
 
@@ -862,7 +864,7 @@ private fun PluginRow(entry: PluginInventoryEntry) {
 }
 
 @StringRes
-private fun pluginPhaseLabel(phase: PluginFiberPhase?): Int = when (phase) {
+internal fun pluginPhaseLabel(phase: PluginFiberPhase?): Int = when (phase) {
     PluginFiberPhase.PENDING -> R.string.plugins_phase_pending
     PluginFiberPhase.LOADING -> R.string.plugins_phase_loading
     PluginFiberPhase.ACTIVE -> R.string.plugins_phase_active

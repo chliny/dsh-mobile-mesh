@@ -34,6 +34,12 @@ data class ScheduleTarget(
 /** Creation values for a target-created Session; omission uses Host defaults. */
 @Serializable
 data class ScheduleSessionCreateSpec(
+    /**
+     * Saved Workspace the created Session belongs to and whose main directory it starts in
+     * (harness 0.4.0-alpha.1). Not accepted together with [cwd]; old Hosts omit and reject it.
+     */
+    @SerialName("workspaceId") val workspaceId: String? = null,
+    /** Directory of an ungrouped Session (or, before 0.4.0-alpha.1, a directory used to find a Workspace). */
     @SerialName("cwd") val cwd: String? = null,
     @SerialName("agentPreset") val agentPreset: String? = null,
 )

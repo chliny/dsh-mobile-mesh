@@ -32,7 +32,11 @@ DeepSeek Harness host-এ command চালাতে এবং file পড়ত
 
 ## সামঞ্জস্য ও প্রোটোকল বেসলাইন
 
-বর্তমানে DeepSeek Harness `v0.3.0-rc.4` (`9e7a095561`) পর্যন্ত সামঞ্জস্য রয়েছে।
+বর্তমানে DeepSeek Harness `v0.4.0-alpha.1` (`e018ed8b99`) পর্যন্ত সামঞ্জস্য রয়েছে।
+
+Harness 0.4.0-alpha.1 সংরক্ষিত ওয়ার্কস্পেস এনভায়রনমেন্ট (`workspace/updateEnvironment`, `workspace/checkResources` ও follow-এর environment ফ্রেম), `session/resumeQueue`, ডিরেক্টরি বহনকারী follow হেডার, নতুন সেশনের worktree-এর জন্য আলাদা `worktreeUi` নেমস্পেস, `agentPresets/label`, ঐচ্ছিক জব বিবরণ, শিডিউল কাজের Workspace লক্ষ্য এবং মডেল ক্যাটালগে সহায়ক মডেল পছন্দ যোগ করে। অ্যাপ workspace ফোল্ডার সম্পাদনা করে এবং সহায়ক মডেলের বিকল্প দেখায় শুধু তখনই যখন `workspace/follow` ও `models/catalog` এসব আকার প্রকাশ করে; নাহলে পুরোনো Host শুধু নাম পরিবর্তন রাখে, সহায়ক বিভাগ লুকায় এবং `worktreeUi/follow` অনুপস্থিত জানালে পুরোনো `forgePanel` worktree পদ্ধতি ব্যবহার করে। কিউ পুনরায় শুরু করা ব্যবহারকারীর চালানো কাজ; রুট না থাকলে মিউটেশন দিয়ে পরীক্ষা না করে অসমর্থিত হিসেবে জানানো হয়। শিডিউল কাজ Host-এর ফেরত দেওয়া Workspace দেখায়, কিন্তু নিরাপদ capability probe ছাড়া নতুন `workspaceId` পাঠায় না; environment ঘটনা ট্রান্সক্রিপ্টে দেখানো হয় না।
+
+সেটিংস → Webhooks পৃষ্ঠা Host-এর প্রকাশ করা `@deepseek-ai/dsh-webhook-github` অ্যাডাপ্টার পরিচালনা করে: প্রকাশিত কনফিগারেশন সম্পাদনা, পরিচালিত প্রোফাইলের এন্ট্রি চালু/বন্ধ এবং Host credential API দিয়ে সাইনিং ক্রেডেনশিয়াল সংরক্ষণ বা মুছে ফেলা। Webhook নিয়মগুলো Host প্রোফাইলের মডিউলই থাকে, কারণ Harness নিয়ম CRUD বা ডেলিভারি-ইতিহাস API দেয় না।
 
 অ্যাপ version number থেকে capability ধরে নেয় না; সংযোগের সময় এটি Host-এর interface পরীক্ষা করে ঠিক করে কোনো capability পাওয়া যায় কি না এবং কোন প্রজন্মের interface ব্যবহার করতে হবে, আর পুরোনো Host-এর সঙ্গেও কাজ চালিয়ে যায়।
 

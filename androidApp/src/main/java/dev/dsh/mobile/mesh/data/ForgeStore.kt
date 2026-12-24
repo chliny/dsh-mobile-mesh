@@ -1,5 +1,6 @@
 package dev.dsh.mobile.mesh.data
 
+import android.util.Log
 import dev.dsh.mobile.mesh.connection.ConnectionManager
 import dev.dsh.mobile.mesh.connection.missingRemoteEndpoint
 import dev.dsh.mobile.mesh.core.forge.FileLineComment
@@ -35,6 +36,9 @@ import dev.dsh.mobile.mesh.core.wire.dto.ForgeReviewerCandidate
 import dev.dsh.mobile.mesh.core.wire.dto.ForgeReviewerRef
 import dev.dsh.mobile.mesh.core.wire.dto.ForgeViewedFiles
 import dev.dsh.mobile.mesh.core.wire.dto.ForgePanelState
+import dev.dsh.mobile.mesh.core.wire.dto.WorktreeBaseBranch
+import dev.dsh.mobile.mesh.core.wire.dto.WorktreeBases
+import dev.dsh.mobile.mesh.core.wire.dto.WorktreeUiState
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -54,12 +58,32 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** Everything one Session's forge panel surface renders. */
+enum class WorktreeBackend { UNKNOWN, LEGACY, WORKTREE_UI }
+
+/** One branch offering returned by `worktreeUi/worktreeBases` or legacy `forgePanel/branches`. */
+data class WorktreeBranchChoice(
+    /** Display name shown in the picker. */
+    val name: String,
+    /** Value sent back as `from`: a full Git ref on worktreeUi or the legacy short name. */
+    val ref: String,
+)
+
+/** Branch choices for the worktree base picker, with the value the branch list displays. */
+data class WorktreeBranchChoices(
+    val current: String? = null,
+    val branches: List<WorktreeBranchChoice> = emptyList(),
+)
+
 data class ForgeStoreState(
     val sessionId: String? = null,
     /** Null before the first stream frame; false when the Host does not compose the plugin. */
     val available: Boolean? = null,
     val loading: Boolean = false,
     val panel: ForgePanelState? = null,
+    /** State from the separate `worktreeUi/follow` stream when the Host has the newer split. */
+    val worktreeUi: WorktreeUiState? = null,
+    /** Which worktree Remote generation this session uses; UNKNOWN until proved. */
+    val worktreeBackend: WorktreeBackend = WorktreeBackend.UNKNOWN,
     /** A stream/decode failure; unary failures stay with their call sites. */
     val streamError: RpcError? = null,
     val disconnected: Boolean = false,
@@ -223,7 +247,26 @@ class ForgeStore @Inject constructor(
 
     private suspend fun collectPanel(sessionId: String, generation: HostGeneration, token: Long) {
         if (!isCurrent(sessionId, token)) return
-        _state.update { if (it.sessionId == sessionId) it.copy(loading = it.panel == null) else it }
+        _state.update {
+            if (it.sessionId == sessionId) {
+                it.copy(
+                    loading = it.panel == null,
+                    worktreeUi = null,
+                    worktreeBackend = WorktreeBackend.UNKNOWN,
+                )
+            } else it
+        }
+        coroutineScope {
+            val worktreeJob = launch { collectWorktreeUi(sessionId, generation, token) }
+            try {
+                collectForgePanel(sessionId, generation, token)
+            } finally {
+                worktreeJob.cancel()
+            }
+        }
+    }
+
+    private suspend fun collectForgePanel(sessionId: String, generation: HostGeneration, token: Long) {
         try {
             val args = buildJsonObject { put("sessionId", JsonPrimitive(sessionId)) }
             generation.mux.openStream("forgePanel/follow", args).collect { item ->
@@ -265,6 +308,8 @@ class ForgeStore @Inject constructor(
                         available = false,
                         loading = false,
                         panel = null,
+                        worktreeUi = null,
+                        worktreeBackend = WorktreeBackend.UNKNOWN,
                         streamError = null,
                         disconnected = false,
                     ) else it
@@ -290,6 +335,56 @@ class ForgeStore @Inject constructor(
         }
     }
 
+    /**
+     * Follow the newer optional `worktreeUi` state stream.
+     *
+     * A structured missing route proves this Host predates the split, so worktree actions keep
+     * using the legacy `forgePanel` methods visible in [ForgePanelState.worktree]. Any other
+     * stream failure is inconclusive: the backend stays UNKNOWN and the worktree controls stay
+     * hidden instead of being called on the wrong generation.
+     */
+    private suspend fun collectWorktreeUi(sessionId: String, generation: HostGeneration, token: Long) {
+        if (!isCurrent(sessionId, token)) return
+        try {
+            val args = buildJsonObject { put("sessionId", JsonPrimitive(sessionId)) }
+            generation.mux.openStream("worktreeUi/follow", args).collect { item ->
+                if (!isCurrent(sessionId, token)) return@collect
+                val state = runCatching {
+                    decodeFromJsonElement(WorktreeUiState.serializer(), item)
+                }.getOrNull() ?: return@collect
+                _state.update {
+                    if (it.sessionId == sessionId) {
+                        it.copy(worktreeBackend = WorktreeBackend.WORKTREE_UI, worktreeUi = state)
+                    } else it
+                }
+            }
+            if (isCurrent(sessionId, token)) {
+                _state.update {
+                    if (it.sessionId == sessionId) {
+                        it.copy(worktreeUi = null, worktreeBackend = WorktreeBackend.UNKNOWN)
+                    } else it
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: RemoteStreamException) {
+            if (!isCurrent(sessionId, token)) return
+            if (missingRemoteEndpoint(failure.error.code, failure.error.details, "worktreeUi/follow")) {
+                _state.update {
+                    if (it.sessionId == sessionId) {
+                        it.copy(worktreeUi = null, worktreeBackend = WorktreeBackend.LEGACY)
+                    } else it
+                }
+            } else {
+                Log.w("ForgeStore", "worktreeUi/follow ended without proof of support", failure)
+            }
+        } catch (failure: Throwable) {
+            if (isCurrent(sessionId, token)) {
+                Log.w("ForgeStore", "worktreeUi/follow failed", failure)
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ unary actions
 
     private fun offline(): RpcResult.Err = RpcResult.Err(RpcError("forge/offline", "Not connected to the Host"))
@@ -301,12 +396,29 @@ class ForgeStore @Inject constructor(
 
     suspend fun refresh(sessionId: String): RpcResult<Unit> {
         val api = connectionManager.connectedApi ?: return offline()
-        return api.forgePanelRefresh(sessionId).asUnit()
+        val result = api.forgePanelRefresh(sessionId).asUnit()
+        if (result is RpcResult.Ok && backendFor(sessionId) == WorktreeBackend.WORKTREE_UI) {
+            // Newer Hosts inspect the worktree source through their own stream refresh route.
+            api.worktreeUiRevisit(sessionId)
+        }
+        return result
     }
 
-    suspend fun branches(sessionId: String): RpcResult<ForgeBranches> {
+    suspend fun branches(sessionId: String): RpcResult<WorktreeBranchChoices> {
         val api = connectionManager.connectedApi ?: return offline()
-        return api.forgePanelBranches(sessionId)
+        return when (backendFor(sessionId)) {
+            WorktreeBackend.WORKTREE_UI -> when (val result = api.worktreeUiBases(sessionId)) {
+                is RpcResult.Ok -> RpcResult.Ok(result.value.toChoices())
+                is RpcResult.Err -> result
+            }
+            WorktreeBackend.LEGACY -> when (val result = api.forgePanelBranches(sessionId)) {
+                is RpcResult.Ok -> RpcResult.Ok(result.value.toChoices())
+                is RpcResult.Err -> result
+            }
+            WorktreeBackend.UNKNOWN -> RpcResult.Err(
+                RpcError("worktree/unavailable", "The Host worktree capability has not been identified yet"),
+            )
+        }
     }
 
     suspend fun baseBranches(sessionId: String, query: String): RpcResult<ForgeBaseBranches> {
@@ -338,35 +450,92 @@ class ForgeStore @Inject constructor(
         return api.forgePanelChangeRequestCommits(sessionId, url)
     }
 
-    suspend fun requestWorktree(sessionId: String, from: String?): RpcResult<Unit> {
+    suspend fun requestWorktree(sessionId: String, from: String?, name: String? = null): RpcResult<Unit> {
         val api = connectionManager.connectedApi ?: return offline()
-        return api.forgePanelRequestWorktree(sessionId, from).asUnit()
+        return when (backendFor(sessionId)) {
+            WorktreeBackend.WORKTREE_UI -> api.worktreeUiRequestWorktree(sessionId, from, name).asUnit()
+            WorktreeBackend.LEGACY -> api.forgePanelRequestWorktree(sessionId, from).asUnit()
+            WorktreeBackend.UNKNOWN -> RpcResult.Err(
+                RpcError("worktree/unavailable", "The Host worktree capability has not been identified yet"),
+            )
+        }
     }
 
     suspend fun cancelWorktree(sessionId: String): RpcResult<Unit> {
         val api = connectionManager.connectedApi ?: return offline()
-        return api.forgePanelCancelWorktree(sessionId).asUnit()
+        return when (backendFor(sessionId)) {
+            WorktreeBackend.WORKTREE_UI -> api.worktreeUiCancelWorktree(sessionId).asUnit()
+            WorktreeBackend.LEGACY -> api.forgePanelCancelWorktree(sessionId).asUnit()
+            WorktreeBackend.UNKNOWN -> RpcResult.Err(
+                RpcError("worktree/unavailable", "The Host worktree capability has not been identified yet"),
+            )
+        }
     }
 
     suspend fun retryWorktree(sessionId: String): RpcResult<Unit> {
         val api = connectionManager.connectedApi ?: return offline()
-        return api.forgePanelRetryWorktree(sessionId).asUnit()
+        return when (backendFor(sessionId)) {
+            WorktreeBackend.WORKTREE_UI -> api.worktreeUiRetryWorktree(sessionId, fetch = true).asUnit()
+            WorktreeBackend.LEGACY -> api.forgePanelRetryWorktree(sessionId).asUnit()
+            WorktreeBackend.UNKNOWN -> RpcResult.Err(
+                RpcError("worktree/unavailable", "The Host worktree capability has not been identified yet"),
+            )
+        }
     }
 
     suspend fun stopCreation(sessionId: String): RpcResult<Unit> {
         val api = connectionManager.connectedApi ?: return offline()
-        return api.forgePanelStopCreation(sessionId).asUnit()
+        return when (backendFor(sessionId)) {
+            WorktreeBackend.WORKTREE_UI -> api.worktreeUiStopCreation(sessionId).asUnit()
+            WorktreeBackend.LEGACY -> api.forgePanelStopCreation(sessionId).asUnit()
+            WorktreeBackend.UNKNOWN -> RpcResult.Err(
+                RpcError("worktree/unavailable", "The Host worktree capability has not been identified yet"),
+            )
+        }
     }
 
     suspend fun restoreWorktree(sessionId: String): RpcResult<Unit> {
         val api = connectionManager.connectedApi ?: return offline()
-        return api.forgePanelRestoreWorktree(sessionId).asUnit()
+        return when (backendFor(sessionId)) {
+            WorktreeBackend.WORKTREE_UI -> api.worktreeUiRestoreWorktree(sessionId).asUnit()
+            WorktreeBackend.LEGACY -> api.forgePanelRestoreWorktree(sessionId).asUnit()
+            WorktreeBackend.UNKNOWN -> RpcResult.Err(
+                RpcError("worktree/unavailable", "The Host worktree capability has not been identified yet"),
+            )
+        }
     }
 
     suspend fun continueInProject(sessionId: String): RpcResult<Unit> {
         val api = connectionManager.connectedApi ?: return offline()
-        return api.forgePanelContinueInProject(sessionId).asUnit()
+        return when (backendFor(sessionId)) {
+            WorktreeBackend.WORKTREE_UI -> api.worktreeUiContinueInProject(sessionId).asUnit()
+            WorktreeBackend.LEGACY -> api.forgePanelContinueInProject(sessionId).asUnit()
+            WorktreeBackend.UNKNOWN -> RpcResult.Err(
+                RpcError("worktree/unavailable", "The Host worktree capability has not been identified yet"),
+            )
+        }
     }
+
+    private fun backendFor(sessionId: String): WorktreeBackend =
+        _state.value.takeIf { it.sessionId == sessionId }?.worktreeBackend ?: WorktreeBackend.UNKNOWN
+
+    private fun WorktreeBases.toChoices(): WorktreeBranchChoices {
+        val seen = LinkedHashSet<String>()
+        val rows = buildList {
+            current?.let { add(it) }
+            defaults.forEach { add(WorktreeBaseBranch(it.ref, it.name)) }
+            addAll(local)
+            remotes.forEach { addAll(it.branches) }
+        }.filter { seen.add(it.ref) }
+            .map { WorktreeBranchChoice(name = it.name.ifBlank { it.ref }, ref = it.ref) }
+        return WorktreeBranchChoices(current = current?.name, branches = rows)
+    }
+
+    private fun ForgeBranches.toChoices(): WorktreeBranchChoices =
+        WorktreeBranchChoices(
+            current = current,
+            branches = branches.map { WorktreeBranchChoice(name = it, ref = it) },
+        )
 
     suspend fun dismiss(sessionId: String, url: String): RpcResult<Unit> {
         val api = connectionManager.connectedApi ?: return offline()

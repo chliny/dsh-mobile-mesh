@@ -111,6 +111,7 @@ class SessionStoreControlModelProjectionTest {
                 Mockito.RETURNS_DEFAULTS.answer(invocation)
             }
         })
+        stubSessionMetadata(api)
         val generation = HostGeneration(HostDescription("/home"), "g1", mux)
         Mockito.`when`(manager.state).thenReturn(MutableStateFlow(ConnectionUiState(
             phase = ConnectionPhase.CONNECTED, host = HostConfig("host", "Host", "localhost", 3080),
@@ -176,6 +177,7 @@ class SessionStoreControlModelProjectionTest {
                 Mockito.RETURNS_DEFAULTS.answer(invocation)
             }
         })
+        stubSessionMetadata(api)
         Mockito.`when`(manager.state).thenReturn(MutableStateFlow(ConnectionUiState(
             phase = ConnectionPhase.CONNECTED, host = HostConfig("host", "Host", "localhost", 3080),
         )))
@@ -239,6 +241,7 @@ class SessionStoreControlModelProjectionTest {
             if (invocation.method.name == "sessionPage" || invocation.method.name == "sessionEvents") RpcResult.Ok(olderPage)
             else Mockito.RETURNS_DEFAULTS.answer(invocation)
         })
+        stubSessionMetadata(api)
         val generation = HostGeneration(HostDescription("/home"), "g1", mux)
         Mockito.`when`(manager.state).thenReturn(MutableStateFlow(ConnectionUiState(
             phase = ConnectionPhase.CONNECTED, host = HostConfig("host", "Host", "localhost", 3080),
@@ -283,6 +286,7 @@ class SessionStoreControlModelProjectionTest {
         mux.awaitOpen()
         val manager = Mockito.mock(ConnectionManager::class.java)
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         val generation = HostGeneration(HostDescription("/home"), "g1", mux)
         Mockito.`when`(manager.state).thenReturn(MutableStateFlow(ConnectionUiState(
             phase = ConnectionPhase.CONNECTED, host = HostConfig("host", "Host", "localhost", 3080),
@@ -337,6 +341,7 @@ class SessionStoreControlModelProjectionTest {
                 Mockito.RETURNS_DEFAULTS.answer(invocation)
             }
         })
+        stubSessionMetadata(api)
         val generation = HostGeneration(HostDescription("/home"), "g1", mux)
         Mockito.`when`(manager.state).thenReturn(MutableStateFlow(ConnectionUiState(
             phase = ConnectionPhase.CONNECTED,

@@ -52,6 +52,7 @@ class SessionOpenRequestTest {
     fun `late ready event cannot cancel a user selection already bound to that generation`(): Unit = runBlocking {
         val manager = Mockito.mock(ConnectionManager::class.java)
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         val state = MutableStateFlow(ConnectionUiState(phase = ConnectionPhase.CONNECTING))
         val generations = MutableSharedFlow<HostGeneration>(extraBufferCapacity = 1)
         val protocol = MutableStateFlow<HarnessProtocol?>(HarnessProtocol.UNDETERMINED)
@@ -119,6 +120,7 @@ class SessionOpenRequestTest {
     fun `new selection wins when an older subagent open is waiting for API identification`(): Unit = runBlocking {
         val manager = Mockito.mock(ConnectionManager::class.java)
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         val protocol = MutableStateFlow<HarnessProtocol?>(HarnessProtocol.UNDETERMINED)
         Mockito.`when`(manager.state).thenReturn(MutableStateFlow(ConnectionUiState(phase = ConnectionPhase.CONNECTING)))
         Mockito.`when`(manager.connectedGenerations).thenReturn(MutableSharedFlow<HostGeneration>())
@@ -182,6 +184,7 @@ class SessionOpenRequestTest {
     fun `selection requested before the replacement generation wins after reconnect`(): Unit = runBlocking {
         val manager = Mockito.mock(ConnectionManager::class.java)
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         val state = MutableStateFlow(
             ConnectionUiState(
                 phase = ConnectionPhase.CONNECTING,

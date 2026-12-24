@@ -14,6 +14,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.SessionCreateRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SessionCreateValue
 import dev.dsh.mobile.mesh.data.NewSessionDraftScope
 import dev.dsh.mobile.mesh.data.SessionStore
+import dev.dsh.mobile.mesh.data.stubSessionMetadata
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -40,6 +41,7 @@ class NewSessionDraftIsolationTest {
     @Test
     fun `a draft typed for one workspace never appears in another`() = runBlocking {
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         Mockito.`when`(api.sessionCreate(SessionCreateRequest(workspaceId = "workspace-a")))
             .thenReturn(
                 RpcResult.Ok(SessionCreateValue(sessionId = "blank-a-1")),
@@ -72,6 +74,7 @@ class NewSessionDraftIsolationTest {
     @Test
     fun `a blank session id reused across workspaces keeps the drafts apart`() = runBlocking {
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         // The Host is free to answer both workspaces with the same reusable blank session.
         Mockito.`when`(api.sessionCreate(SessionCreateRequest(workspaceId = "workspace-a")))
             .thenReturn(RpcResult.Ok(SessionCreateValue(sessionId = "shared-blank")))

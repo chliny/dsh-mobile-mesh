@@ -46,6 +46,7 @@ class SessionStoreBaselineGenerationRaceTest {
     fun `fallback replaces suspended old baseline and ready preserves new baseline`() = runBlocking {
         val manager = Mockito.mock(ConnectionManager::class.java)
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         val g1 = HostGeneration(HostDescription("/home"), "g1", Mockito.mock(RemoteStreamMux::class.java))
         val g2 = HostGeneration(HostDescription("/home"), "g2", Mockito.mock(RemoteStreamMux::class.java))
         val state = MutableStateFlow(ConnectionUiState(phase = ConnectionPhase.CONNECTING,

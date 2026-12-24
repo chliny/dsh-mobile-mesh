@@ -50,6 +50,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -62,9 +63,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.os.ConfigurationCompat
 import dev.dsh.mobile.mesh.R
+import dev.dsh.mobile.mesh.core.wire.dto.AuxiliaryAutomatic
+import dev.dsh.mobile.mesh.core.wire.dto.AuxiliarySlotDescriptor
 import dev.dsh.mobile.mesh.core.wire.dto.LlmDiscoveredModel
+import dev.dsh.mobile.mesh.core.wire.dto.ModelCatalog
+import dev.dsh.mobile.mesh.core.wire.dto.ModelCatalogModel
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsNamespaceView
+import dev.dsh.mobile.mesh.ui.components.SelectDropdownField
 import dev.dsh.mobile.mesh.ui.theme.DsSpacing
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -142,6 +149,7 @@ internal fun HostModelsSettings(onClose: () -> Unit, viewModel: HostModelsViewMo
                 }
             }
         }
+        AuxiliaryModelsSection(state, writable, viewModel)
     }
     if (catalogOpen) AlertDialog(onDismissRequest = { catalogOpen = false },
         title = { Text(stringResource(R.string.host_models_add_provider)) },
@@ -162,6 +170,257 @@ internal fun HostModelsSettings(onClose: () -> Unit, viewModel: HostModelsViewMo
     if (namespace != null) {
         ProviderSettingsEditor(namespace, current, writable, enabled, state.discovered, viewModel,
             onClose = { creatingAt = null; editing = null; viewModel.clearDiscovery() })
+    }
+}
+
+private const val AUXILIARY_SHARED_NS = "auxiliary-model"
+private const val AUXILIARY_ROUTE_PREFIX = "route:"
+private const val AUXILIARY_SEPARATOR = '\u0000'
+
+private data class AuxiliaryRouteChoice(
+    val key: String,
+    val provider: String,
+    val model: ModelCatalogModel,
+    val providerName: String,
+)
+
+private fun auxiliaryRouteKey(provider: String, model: String): String =
+    AUXILIARY_ROUTE_PREFIX + provider + AUXILIARY_SEPARATOR + model
+
+private fun auxiliaryRoute(value: JsonElement?): Pair<String, String>? {
+    val objectValue = value as? JsonObject ?: return null
+    val provider = (objectValue["provider"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+    val model = (objectValue["model"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+    if (provider.isBlank() || model.isBlank()) return null
+    return provider to model
+}
+
+private fun auxiliaryModelKey(value: JsonElement?): String? = when (value) {
+    is JsonPrimitive -> value.takeIf { it.isString }?.content
+    is JsonObject -> auxiliaryRoute(value)?.let { auxiliaryRouteKey(it.first, it.second) }
+    else -> null
+}
+
+private fun auxiliaryModelJson(key: String): JsonElement {
+    if (!key.startsWith(AUXILIARY_ROUTE_PREFIX)) return JsonPrimitive(key)
+    val route = key.removePrefix(AUXILIARY_ROUTE_PREFIX)
+    val split = route.indexOf(AUXILIARY_SEPARATOR)
+    if (split <= 0) return JsonPrimitive(key)
+    return JsonObject(
+        mapOf(
+            "provider" to JsonPrimitive(route.substring(0, split)),
+            "model" to JsonPrimitive(route.substring(split + 1)),
+        ),
+    )
+}
+
+private fun auxiliaryCurrentKey(
+    namespace: SettingsNamespaceView,
+    task: AuxiliarySlotDescriptor?,
+): String {
+    val raw = auxiliaryModelKey((namespace.value as? JsonObject)?.get("model"))
+    return when {
+        raw == null || raw == "automatic" -> if (task?.defaultModel == "primary") "primary" else {
+            if (task == null) "automatic" else "auxiliary"
+        }
+        else -> raw
+    }
+}
+
+private fun auxiliaryEffectiveRouteKey(
+    catalog: ModelCatalog,
+    key: String,
+    sharedRouteKey: String?,
+): String? {
+    val defaultKey = auxiliaryRouteKey(catalog.default.provider, catalog.default.model)
+    return when (key) {
+        "automatic" -> when (val automatic = catalog.auxiliaryAutomatic) {
+            is AuxiliaryAutomatic.Route -> auxiliaryRouteKey(automatic.provider, automatic.model)
+            AuxiliaryAutomatic.Primary -> defaultKey
+            null -> null
+        }
+        "primary" -> defaultKey
+        "auxiliary" -> sharedRouteKey
+        else -> key.takeIf { it.startsWith(AUXILIARY_ROUTE_PREFIX) }
+    }
+}
+
+@Composable
+private fun AuxiliaryModelsSection(
+    state: HostModelsState,
+    writable: Boolean,
+    viewModel: HostModelsViewModel,
+) {
+    val settings = state.settings ?: return
+    val shared = settings.namespace(AUXILIARY_SHARED_NS)
+    val slots = state.modelCatalog?.auxiliarySlots
+    if (shared == null && slots == null) return
+    val catalog = state.modelCatalog
+    val enabled = writable && !state.loading && !state.busy
+    val routes = remember(catalog?.groups) {
+        catalog?.groups.orEmpty().flatMap { group ->
+            group.models.map { model ->
+                AuxiliaryRouteChoice(auxiliaryRouteKey(group.id, model.id), group.id, model, group.name)
+            }
+        }
+    }
+    val routesByKey = remember(routes) { routes.associateBy { it.key } }
+    val sharedCurrent = shared?.let { auxiliaryCurrentKey(it, null) }
+    val sharedRouteKey = if (catalog != null && sharedCurrent != null) {
+        auxiliaryEffectiveRouteKey(catalog, sharedCurrent, null)
+    } else null
+    val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.ENGLISH
+    val tags = buildList {
+        add(locale.toLanguageTag().lowercase(Locale.ROOT))
+        add(locale.language.lowercase(Locale.ROOT))
+    }
+    SettingsBlock {
+        Text(stringResource(R.string.host_models_auxiliary_title), style = MaterialTheme.typography.titleSmall)
+        Text(
+            stringResource(R.string.host_models_auxiliary_hint),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        state.auxiliaryFailure?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+        }
+        if (catalog == null) {
+            if (state.auxiliaryFailure == null) {
+                Text(
+                    stringResource(R.string.common_loading),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            return@SettingsBlock
+        }
+        if (shared != null) {
+            AuxiliaryPreferenceRow(
+                title = stringResource(R.string.host_models_auxiliary_default),
+                namespace = shared,
+                task = null,
+                catalog = catalog,
+                sharedRouteKey = sharedRouteKey,
+                routes = routes,
+                routesByKey = routesByKey,
+                enabled = enabled,
+                viewModel = viewModel,
+            )
+        }
+        slots?.forEach { slot ->
+            val namespace = settings.namespace(slot.settingsNs) ?: return@forEach
+            val label = slot.label?.resolve(tags)?.takeIf { it.isNotBlank() } ?: slot.id
+            AuxiliaryPreferenceRow(
+                title = label,
+                namespace = namespace,
+                task = slot,
+                catalog = catalog,
+                sharedRouteKey = sharedRouteKey,
+                routes = routes,
+                routesByKey = routesByKey,
+                enabled = enabled,
+                viewModel = viewModel,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuxiliaryPreferenceRow(
+    title: String,
+    namespace: SettingsNamespaceView,
+    task: AuxiliarySlotDescriptor?,
+    catalog: ModelCatalog,
+    sharedRouteKey: String?,
+    routes: List<AuxiliaryRouteChoice>,
+    routesByKey: Map<String, AuxiliaryRouteChoice>,
+    enabled: Boolean,
+    viewModel: HostModelsViewModel,
+) {
+    val currentKey = auxiliaryCurrentKey(namespace, task)
+    val effectiveRouteKey = auxiliaryEffectiveRouteKey(catalog, currentKey, sharedRouteKey)
+    val currentRoute = effectiveRouteKey?.let(routesByKey::get)
+    val savedEffort = (namespace.value as? JsonObject)?.get("reasoningEffort") as? JsonPrimitive
+    val effort = savedEffort?.takeIf { it.isString }?.content
+    val automaticLabel = stringResource(R.string.host_models_auxiliary_automatic)
+    val primaryLabel = stringResource(R.string.host_models_auxiliary_primary)
+    val sharedLabel = stringResource(R.string.host_models_auxiliary_follow_shared)
+    val unavailableFormat = stringResource(R.string.host_models_auxiliary_unavailable)
+    fun routeLabel(route: AuxiliaryRouteChoice): String = "${route.model.name} · ${route.providerName}"
+    fun unavailableLabel(key: String): String {
+        val shown = if (key.startsWith(AUXILIARY_ROUTE_PREFIX)) {
+            key.removePrefix(AUXILIARY_ROUTE_PREFIX).replace(AUXILIARY_SEPARATOR, '/')
+        } else key
+        return String.format(unavailableFormat, shown)
+    }
+    val modelOptions = buildList {
+        if (task == null) {
+            add("automatic" to automaticLabel)
+        } else {
+            add("auxiliary" to sharedLabel)
+            add("primary" to primaryLabel)
+        }
+        routes.forEach { add(it.key to routeLabel(it)) }
+        if (none { it.first == currentKey }) add(currentKey to unavailableLabel(currentKey))
+    }
+    val modelLabel = when (currentKey) {
+        "automatic" -> automaticLabel
+        "auxiliary" -> sharedLabel
+        "primary" -> primaryLabel
+        else -> currentRoute?.let(::routeLabel) ?: unavailableLabel(currentKey)
+    }
+    val effortChoices = currentRoute?.model?.reasoning?.efforts.orEmpty()
+    val defaultEffortLabel = stringResource(R.string.host_models_reasoning_default)
+    val effortLabel = if (effort == null) defaultEffortLabel
+    else effortChoices.firstOrNull { it.id == effort }?.name ?: unavailableLabel(effort)
+    val effortOptions = buildList {
+        add("" to defaultEffortLabel)
+        effortChoices.forEach { add(it.id to it.name) }
+        if (effort != null && effortChoices.none { it.id == effort }) add(effort to unavailableLabel(effort))
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = DsSpacing.small),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.tiny),
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyMedium)
+        SelectDropdownField(
+            label = stringResource(R.string.host_models_auxiliary_model),
+            value = modelLabel,
+            options = modelOptions,
+            onSelect = { selected ->
+                if (selected != currentKey) viewModel.saveAuxiliaryModel(namespace, auxiliaryModelJson(selected))
+            },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (effortChoices.isNotEmpty() || effort != null) {
+            SelectDropdownField(
+                label = stringResource(R.string.models_reasoning_effort),
+                value = effortLabel,
+                options = effortOptions,
+                onSelect = { selected ->
+                    val next = selected.takeIf { it.isNotEmpty() }
+                    if (next != effort) viewModel.saveAuxiliaryEffort(namespace, next)
+                },
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        task?.notice?.let { notice ->
+            val noticeText = when (notice) {
+                "history" -> R.string.host_models_auxiliary_notice_history
+                "fullAccess" -> R.string.host_models_auxiliary_notice_full_access
+                "sessionLog" -> R.string.host_models_auxiliary_notice_session_log
+                else -> null
+            }
+            noticeText?.let {
+                Text(
+                    stringResource(it),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

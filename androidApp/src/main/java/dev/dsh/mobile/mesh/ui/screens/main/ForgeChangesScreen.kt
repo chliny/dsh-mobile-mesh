@@ -156,6 +156,14 @@ internal fun forgeErrorTextValue(context: Context, error: RpcError): String = wh
     "forgePanel/not-waiting" -> context.getString(R.string.forge_not_waiting)
     "forgePanel/worktrees-unavailable" -> context.getString(R.string.forge_worktrees_unavailable)
     "forgePanel/invalid-branch" -> context.getString(R.string.forge_invalid_branch)
+    "forgePanel/invalid-name", "worktreeUi/invalid-name" -> context.getString(R.string.forge_invalid_name)
+    "forgePanel/branch-exists", "worktreeUi/branch-exists" -> context.getString(R.string.forge_branch_exists)
+    "forgePanel/not-a-checkout", "worktreeUi/not-a-checkout" -> context.getString(R.string.forge_not_checkout)
+    "worktreeUi/session-started" -> context.getString(R.string.forge_session_started)
+    "worktreeUi/session-busy" -> context.getString(R.string.forge_session_busy)
+    "worktreeUi/no-worktree" -> context.getString(R.string.forge_no_worktree)
+    "worktreeUi/not-waiting" -> context.getString(R.string.forge_not_waiting)
+    "worktreeUi/invalid-branch" -> context.getString(R.string.forge_invalid_branch)
     else -> error.message.ifBlank { context.getString(R.string.common_error) }
 }
 

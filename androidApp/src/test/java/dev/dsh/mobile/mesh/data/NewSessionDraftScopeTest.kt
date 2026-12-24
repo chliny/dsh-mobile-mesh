@@ -42,6 +42,7 @@ class NewSessionDraftScopeTest {
     fun `created blank sessions are scoped per workspace and retired when they start`() = runBlocking {
         val manager = Mockito.mock(ConnectionManager::class.java)
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         Mockito.`when`(manager.state).thenReturn(
             MutableStateFlow(
                 ConnectionUiState(

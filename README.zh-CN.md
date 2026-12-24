@@ -33,7 +33,11 @@ DeepSeek Harness 可以在主机上执行命令和读写文件。请优先使用
 
 ## 兼容版本与协议基线
 
-当前兼容至 DeepSeek Harness `v0.3.0-rc.4`（`9e7a095561`）。
+当前兼容至 DeepSeek Harness `v0.4.0-alpha.1`（`e018ed8b99`）。
+
+Harness 0.4.0-alpha.1 新增已保存的工作区环境（`workspace/updateEnvironment`、`workspace/checkResources` 及环境 follow 帧）、`session/resumeQueue`、在 follow 头中携带工作目录、独立的 `worktreeUi` 命名空间、`agentPresets/label`、可选任务描述、计划任务的 Workspace 目标，以及模型目录中的辅助模型偏好。仅当 `workspace/follow` 与 `models/catalog` 返回对应结构时，App 才编辑工作区文件夹并显示辅助模型选项；否则旧 Host 保留仅改名的编辑、隐藏辅助模型区，并在 `worktreeUi/follow` 明确缺失时继续使用旧 `forgePanel` 工作树方法。恢复队列是用户触发的操作，未提供该路由时明确报告不支持，不会用变更调用探测。计划任务会显示 Host 返回的 Workspace，但在没有安全能力探测前不会发送新的 `workspaceId`；事务记录中不显示 `environment/change` 事件。
+
+设置 → Webhook 页面管理 Host 公开的 `@deepseek-ai/dsh-webhook-github` 适配器：编辑其已发布的配置、切换受管 profile 中的条目启停，并通过 Host 凭据 API 保存或清除签名密钥。Webhook 规则仍是 Host profile 中的模块，因为 Harness 没有规则增删查或投递历史 API。
 
 App 不按版本号假定能力，而是在连接时探测 Host 的接口，据此判断某项能力是否可用、该用哪一代接口，并继续兼容旧 Host。
 

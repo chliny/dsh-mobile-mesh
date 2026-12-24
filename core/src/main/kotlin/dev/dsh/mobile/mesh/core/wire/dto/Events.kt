@@ -254,6 +254,8 @@ data class LlmFailure(
     @SerialName("providerRetryAfterMs") val providerRetryAfterMs: Long? = null,
     /** Opaque provider-issued request identifier for diagnostics. */
     @SerialName("requestId") val requestId: String? = null,
+    /** Opaque provider-issued trace identifier for diagnostics (0.4.0-alpha.1). */
+    @SerialName("traceId") val traceId: String? = null,
 )
 
 /** Token accounting for one model call (cache fields are optional; counts are disjoint). */
@@ -280,7 +282,10 @@ sealed class FinishReason {
 
     @Serializable
     @SerialName("max-tokens")
-    class MaxTokens : FinishReason()
+    data class MaxTokens(
+        /** Lowered output cap the adapter received to fit the context window, when reported. */
+        @SerialName("maxTokens") val maxTokens: Int? = null,
+    ) : FinishReason()
 
     @Serializable
     @SerialName("aborted")
@@ -747,6 +752,13 @@ data class CompactionSummaryData(
     @SerialName("rawOutput") val rawOutput: List<ContentBlock>? = null,
     /** True when the summary identifies exactly one call through the context's LLM seam. */
     @SerialName("llmStreamCall") val llmStreamCall: Boolean? = null,
+    /**
+     * Replaced event seqs the summary request omitted because it did not fit (0.4.0-alpha.1).
+     * Absent means every shadowed node was sent and older readers ignore it.
+     */
+    @SerialName("omittedSeqs") val omittedSeqs: List<Int>? = null,
+    /** Character budgets long tool results were cut to, when the request did not fit. */
+    @SerialName("toolResultLimits") val toolResultLimits: JsonElement? = null,
 )
 
 /** `compaction/end` payload — releases the lock; `error` records an unsuccessful attempt. */

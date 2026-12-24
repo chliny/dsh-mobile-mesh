@@ -32,7 +32,11 @@ DeepSeek Harness puede ejecutar comandos y leer o escribir archivos en su host. 
 
 ## Compatibilidad y referencia del protocolo
 
-Actualmente compatible hasta DeepSeek Harness `v0.3.0-rc.4` (`9e7a095561`).
+Actualmente compatible hasta DeepSeek Harness `v0.4.0-alpha.1` (`e018ed8b99`).
+
+Harness 0.4.0-alpha.1 añade entornos de espacio de trabajo guardados (`workspace/updateEnvironment`, `workspace/checkResources` y frames de entorno), `session/resumeQueue`, la cabecera de follow con el directorio, un espacio de nombres `worktreeUi` independiente para los worktrees de sesión nueva, `agentPresets/label`, descripciones opcionales de trabajos, destinos de Workspace en tareas programadas y preferencias de modelos auxiliares en el catálogo. La app edita las carpetas del espacio de trabajo y muestra los modelos auxiliares solo cuando `workspace/follow` y `models/catalog` publican esas formas; si no, los Host antiguos conservan el cambio de nombre, ocultan la sección auxiliar y usan los métodos heredados de `forgePanel` cuando falta `worktreeUi/follow`. Reanudar la cola es una acción del usuario: si falta la ruta se informa como no compatible, sin sondear con una mutación. Las tareas programadas muestran el Workspace devuelto, pero no envían un nuevo `workspaceId` sin una sonda segura; los eventos de entorno no aparecen en la transcripción.
+
+La página Configuración → Webhooks gestiona los adaptadores `@deepseek-ai/dsh-webhook-github` que expone el Host: edita su configuración publicada, activa o desactiva entradas del perfil gestionado y guarda o borra la credencial de firma de cada adaptador mediante la API de credenciales del Host. Las reglas Webhook siguen siendo módulos del perfil del Host porque Harness no expone CRUD de reglas ni historial de entregas.
 
 La app no supone capacidades por el número de versión: al conectar sondea las interfaces del Host para decidir si una capacidad está disponible y qué generación de interfaz usar, y sigue funcionando con Hosts antiguos.
 

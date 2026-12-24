@@ -318,7 +318,7 @@ class PluginManagerViewModel @Inject constructor(
                         val update = result.value
                         val restore = update.restore
                         _state.update { it.copy(message = listOfNotNull(
-                            describeChange(update.result),
+                            describePluginChange(context, update.result),
                             restore?.let { outcome ->
                                 when (outcome.application) {
                                     "applied", "restart-required" -> context.getString(R.string.plugins_native_update_restored)
@@ -446,7 +446,7 @@ class PluginManagerViewModel @Inject constructor(
                             _state.update { it.copy(error = context.getString(R.string.plugins_native_install_unknown)) }
                         } else {
                             _state.update { it.copy(
-                                message = describeChange(outcome),
+                                message = describePluginChange(context, outcome),
                                 pendingBuilds = outcome.pendingBuilds,
                                 pendingInstallSpec = target.takeIf { outcome.pendingBuilds.isNotEmpty() },
                             ) }
@@ -483,21 +483,6 @@ class PluginManagerViewModel @Inject constructor(
         }
     }
 
-    private fun describeChange(change: PluginManagerChangeResult): String = listOfNotNull(
-        when (change.application) {
-            "applied" -> context.getString(R.string.plugins_native_status_applied)
-            "failed" -> context.getString(R.string.plugins_native_status_failed)
-            "overridden" -> context.getString(R.string.plugins_native_status_overridden)
-            "restart-required" -> context.getString(R.string.plugins_native_status_restart)
-            "cancelled" -> context.getString(R.string.plugins_native_install_cancelled)
-            else -> change.application
-        },
-        change.restartReason,
-        change.error?.diagnostic ?: change.error?.code,
-        change.packageResult?.kind,
-        *change.warnings.toTypedArray(),
-    ).joinToString(" · ")
-
     private fun change(request: suspend () -> RpcResult<PluginManagerChangeResult>?) {
         viewModelScope.launch {
             operations.withLock {
@@ -509,7 +494,7 @@ class PluginManagerViewModel @Inject constructor(
                 when (val result = request()) {
                     is RpcResult.Ok -> {
                         val change = result.value
-                        _state.update { it.copy(message = describeChange(change)) }
+                        _state.update { it.copy(message = describePluginChange(context, change)) }
                         loadFromHost()
                     }
                     is RpcResult.Err -> _state.update { it.copy(error = "${result.error.code}: ${result.error.message}") }

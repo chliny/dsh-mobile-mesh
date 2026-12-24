@@ -377,6 +377,7 @@ class SessionStoreHostMutationRoutesTest {
     @Test
     fun `subagent interrupt uses the modern user route when the host answers it`() = runBlocking<Unit> {
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         Mockito.`when`(api.subagentInterruptByUser("child"))
             .thenReturn(RpcResult.Ok(SubagentInterruptValue()))
         val instance = newStore(api)
@@ -390,6 +391,7 @@ class SessionStoreHostMutationRoutesTest {
     @Test
     fun `subagent interrupt falls back to the parent route on a released host`() = runBlocking<Unit> {
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         Mockito.`when`(api.subagentInterruptByUser("child"))
             .thenReturn(RpcResult.Err(missingUnaryRoute()))
         Mockito.`when`(api.subagentInterrupt("child", "parent"))
@@ -408,6 +410,7 @@ class SessionStoreHostMutationRoutesTest {
     @Test
     fun `subagent interrupt reports an unrelated failure without falling back`() = runBlocking<Unit> {
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         Mockito.`when`(api.subagentInterruptByUser("child"))
             .thenReturn(RpcResult.Err(RpcError("gateway/internal", "boom")))
         val instance = newStore(api)

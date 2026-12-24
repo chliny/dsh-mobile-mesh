@@ -9,6 +9,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.CredentialInfo
 import dev.dsh.mobile.mesh.core.wire.dto.LlmConfigurableProvider
 import dev.dsh.mobile.mesh.core.wire.dto.LlmDiscoveredModel
 import dev.dsh.mobile.mesh.core.wire.dto.LlmModelDiscoveryRequest
+import dev.dsh.mobile.mesh.core.wire.dto.ModelCatalog
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsDescribeValue
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsNamespaceView
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsPathOpView
@@ -94,6 +95,10 @@ internal data class HostModelProvider(
 internal data class HostModelsState(
     val settings: SettingsDescribeValue? = null,
     val providers: List<HostModelProvider> = emptyList(),
+    /** Host model catalog including any active auxiliary tasks (0.4.0-alpha.1). */
+    val modelCatalog: ModelCatalog? = null,
+    /** Auxiliary-catalog read failure, shown beside its section without hiding providers. */
+    val auxiliaryFailure: String? = null,
     val loading: Boolean = false,
     val busy: Boolean = false,
     val failure: String? = null,
@@ -127,6 +132,12 @@ internal class HostModelsViewModel @Inject constructor(private val manager: Conn
             Triple(settings.await(), configurable.await(), running.await())
         }
         if (!connected.isCurrent(manager)) { clear(); return }
+        val catalog = if (settings is RpcResult.Ok &&
+            settings.value.namespace("auxiliary-model") != null
+        ) {
+            connected.api.modelCatalog()
+        } else null
+        if (!connected.isCurrent(manager)) { clear(); return }
         val catalogFailure = (settings as? RpcResult.Err) ?: (configurable as? RpcResult.Err)
         if (catalogFailure != null) {
             loaded = null
@@ -155,7 +166,9 @@ internal class HostModelsViewModel @Inject constructor(private val manager: Conn
             val namespace = remote.namespace(entry.settingsNs)
             val row = HostModelProvider(entry, namespace, entry.provider in live, null)
             row.copy(credential = credentials[row.keyRef])
-        }, failure = failure ?: (running as? RpcResult.Err)?.describeFailure())
+        }, modelCatalog = (catalog as? RpcResult.Ok)?.value,
+            auxiliaryFailure = (catalog as? RpcResult.Err)?.describeFailure(),
+            failure = failure ?: (running as? RpcResult.Err)?.describeFailure())
     }
 
     fun clearDiscovery() { mutable.update { it.copy(discovered = null, failure = null) } }
@@ -233,6 +246,31 @@ internal class HostModelsViewModel @Inject constructor(private val manager: Conn
             if (!provider.clearableCredential) return@perform
             val result = connection.api.credentialsUnset(provider.keyRef)
             if (connection.isCurrent(manager)) read((result as? RpcResult.Err)?.error?.code)
+        }
+    }
+
+    /** Save a task's explicit model choice and clear an effort that belonged to the prior model. */
+    fun saveAuxiliaryModel(namespace: SettingsNamespaceView, model: JsonElement) {
+        perform(namespace, provider = null) { connection ->
+            val ops = listOf(
+                SettingsPathOpView.Set(listOf("model"), model),
+                SettingsPathOpView.Unset(listOf("reasoningEffort")),
+            )
+            val result = connection.api.settingsMutate(namespace.ns, ops, namespace.revision)
+            if (connection.isCurrent(manager)) read((result as? RpcResult.Err)?.describeFailure())
+        }
+    }
+
+    /** Save or clear one task's explicit reasoning effort; null restores the task default. */
+    fun saveAuxiliaryEffort(namespace: SettingsNamespaceView, effort: String?) {
+        perform(namespace, provider = null) { connection ->
+            val ops = if (effort == null) {
+                listOf(SettingsPathOpView.Unset(listOf("reasoningEffort")))
+            } else {
+                listOf(SettingsPathOpView.Set(listOf("reasoningEffort"), JsonPrimitive(effort)))
+            }
+            val result = connection.api.settingsMutate(namespace.ns, ops, namespace.revision)
+            if (connection.isCurrent(manager)) read((result as? RpcResult.Err)?.describeFailure())
         }
     }
 

@@ -1,6 +1,7 @@
 package dev.dsh.mobile.mesh.core.wire
 
 import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetDocument
+import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetLabel
 import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetListValue
 import dev.dsh.mobile.mesh.core.wire.dto.CommandDescriptor
 import dev.dsh.mobile.mesh.core.wire.dto.CommandSubmitAttachment
@@ -16,6 +17,10 @@ import dev.dsh.mobile.mesh.core.wire.dto.ConnectorsServerDraft
 import dev.dsh.mobile.mesh.core.wire.dto.McpProbeResult
 import dev.dsh.mobile.mesh.core.wire.dto.CredentialInfo
 import dev.dsh.mobile.mesh.core.wire.dto.DirectoryListing
+import dev.dsh.mobile.mesh.core.wire.dto.EnvironmentResourcesCheckRequest
+import dev.dsh.mobile.mesh.core.wire.dto.EnvironmentResourcesCheckValue
+import dev.dsh.mobile.mesh.core.wire.dto.EnvironmentUpdateRequest
+import dev.dsh.mobile.mesh.core.wire.dto.EnvironmentValue
 import dev.dsh.mobile.mesh.core.wire.dto.EncodedFileUploadRequest
 import dev.dsh.mobile.mesh.core.wire.dto.FileUploadValue
 import dev.dsh.mobile.mesh.core.forge.forgeReviewersJson
@@ -101,6 +106,8 @@ import dev.dsh.mobile.mesh.core.wire.dto.SessionSearchValue
 import dev.dsh.mobile.mesh.core.wire.dto.SessionReferenceCandidate
 import dev.dsh.mobile.mesh.core.wire.dto.SessionSelectModelRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SessionSelectModelValue
+import dev.dsh.mobile.mesh.core.wire.dto.SessionResumeQueueRequest
+import dev.dsh.mobile.mesh.core.wire.dto.SessionResumeQueueValue
 import dev.dsh.mobile.mesh.core.wire.dto.SessionUpdateQueueRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SessionUpdateQueueValue
 import dev.dsh.mobile.mesh.core.wire.dto.SettingsDescribeValue
@@ -143,6 +150,7 @@ import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceUnpinSessionRequest
 import dev.dsh.mobile.mesh.core.wire.dto.WorkspacePinValue
 import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceRenameRequest
 import dev.dsh.mobile.mesh.core.wire.dto.WorkspaceValue
+import dev.dsh.mobile.mesh.core.wire.dto.WorktreeBases
 import java.io.IOException
 import java.io.InputStream
 import java.net.URLEncoder
@@ -702,6 +710,88 @@ class DshApiClient(
     suspend fun forgePanelContinueInProject(sessionId: String): RpcResult<JsonElement> =
         forgeCall("continueInProject", args { put("sessionId", JsonPrimitive(sessionId)) }, JsonElement.serializer())
 
+    // ------------------------------------------------------------------ worktree UI (harness 0.4.0-alpha.1)
+
+    /**
+     * Read or await one archive cleanup attempt of a Session's checkout.
+     *
+     * With `revision == null` this is a read-only membership check, not a mutation. It can be used
+     * to probe the newer `worktreeUi` namespace; only a structured missing-route refusal proves
+     * this Host predates it.
+     */
+    suspend fun worktreeUiCleanup(sessionId: String, revision: Int? = null): RpcResult<JsonElement> =
+        worktreeUiCall(
+            "worktreeCleanup",
+            args {
+                put("sessionId", JsonPrimitive(sessionId))
+                put("revision", revision?.let(::JsonPrimitive) ?: JsonNull)
+            },
+            JsonElement.serializer(),
+        )
+
+    /** List branches that can start a worktree for a Session's current checkout. */
+    suspend fun worktreeUiBases(sessionId: String, query: String = ""): RpcResult<WorktreeBases> =
+        worktreeUiCall(
+            "worktreeBases",
+            args {
+                put("sessionId", JsonPrimitive(sessionId))
+                put("query", JsonPrimitive(query))
+            },
+            WorktreeBases.serializer(),
+        )
+
+    /** Request a worktree for a Session that has not started its first turn. */
+    suspend fun worktreeUiRequestWorktree(
+        sessionId: String,
+        from: String?,
+        name: String? = null,
+    ): RpcResult<JsonElement> = worktreeUiCall(
+        "requestWorktree",
+        args {
+            put("sessionId", JsonPrimitive(sessionId))
+            put("from", from?.let(::JsonPrimitive) ?: JsonNull)
+            put("name", name?.let(::JsonPrimitive) ?: JsonNull)
+        },
+        JsonElement.serializer(),
+    )
+
+    /** Withdraw an open worktree request. */
+    suspend fun worktreeUiCancelWorktree(sessionId: String): RpcResult<JsonElement> =
+        worktreeUiCall("cancelWorktree", args { put("sessionId", JsonPrimitive(sessionId)) }, JsonElement.serializer())
+
+    /** Stop one running worktree creation that holds a waiting message. */
+    suspend fun worktreeUiStopCreation(sessionId: String): RpcResult<JsonElement> =
+        worktreeUiCall("stopCreation", args { put("sessionId", JsonPrimitive(sessionId)) }, JsonElement.serializer())
+
+    /** Retry a failed or stopped worktree creation; `fetch` controls re-fetching a remote base. */
+    suspend fun worktreeUiRetryWorktree(sessionId: String, fetch: Boolean = true): RpcResult<JsonElement> =
+        worktreeUiCall(
+            "retryWorktree",
+            args {
+                put("sessionId", JsonPrimitive(sessionId))
+                put("fetch", JsonPrimitive(fetch))
+            },
+            JsonElement.serializer(),
+        )
+
+    /** Check out a removed worktree again at its recorded directory. */
+    suspend fun worktreeUiRestoreWorktree(sessionId: String): RpcResult<JsonElement> =
+        worktreeUiCall("restoreWorktree", args { put("sessionId", JsonPrimitive(sessionId)) }, JsonElement.serializer())
+
+    /** Move a Session from its created worktree back to the source checkout. */
+    suspend fun worktreeUiContinueInProject(sessionId: String): RpcResult<JsonElement> =
+        worktreeUiCall("continueInProject", args { put("sessionId", JsonPrimitive(sessionId)) }, JsonElement.serializer())
+
+    /** Ask the Host to inspect a followed Session's checkout again. */
+    suspend fun worktreeUiRevisit(sessionId: String): RpcResult<JsonElement?> =
+        worktreeUiCall("revisit", args { put("sessionId", JsonPrimitive(sessionId)) }, JsonElement.serializer().nullable)
+
+    private suspend fun <T> worktreeUiCall(
+        method: String,
+        args: JsonObject,
+        value: KSerializer<T>,
+    ): RpcResult<T> = call("worktreeUi/$method", args, value)
+
     /** Remove one change request binding from this Session (the code host is unchanged). */
     suspend fun forgePanelDismiss(sessionId: String, url: String): RpcResult<JsonElement> =
         forgeCall(
@@ -1029,6 +1119,10 @@ class DshApiClient(
     suspend fun sessionUpdateQueue(request: SessionUpdateQueueRequest): RpcResult<SessionUpdateQueueValue> =
         callRequest("session/updateQueue", request)
 
+    /** `session/resumeQueue` — wakes an idle Agent to consume pending queued messages in order. */
+    suspend fun sessionResumeQueue(request: SessionResumeQueueRequest): RpcResult<SessionResumeQueueValue> =
+        callRequest("session/resumeQueue", request)
+
     /** `session/cancel` — stops an ordinary session's active turn, preserving pending inbox work. */
     suspend fun sessionCancel(request: SessionCancelRequest): RpcResult<SessionCancelValue> =
         callRequest("session/cancel", request)
@@ -1266,6 +1360,15 @@ class DshApiClient(
     suspend fun workspaceRename(request: WorkspaceRenameRequest): RpcResult<WorkspaceValue> =
         callRequest("workspace/rename", request)
 
+    /** `workspace/updateEnvironment` — replaces one saved environment's complete folder list. */
+    suspend fun workspaceUpdateEnvironment(request: EnvironmentUpdateRequest): RpcResult<EnvironmentValue> =
+        callRequest("workspace/updateEnvironment", request)
+
+    /** `workspace/checkResources` — reports which supplied folders are unavailable on this Host now. */
+    suspend fun workspaceCheckResources(
+        request: EnvironmentResourcesCheckRequest,
+    ): RpcResult<EnvironmentResourcesCheckValue> = callRequest("workspace/checkResources", request)
+
     /** `workspace/delete` — removes one registration (never touches directory or logs). */
     suspend fun workspaceDelete(request: WorkspaceDeleteRequest): RpcResult<WorkspaceDeleteValue> =
         callRequest("workspace/delete", request)
@@ -1381,6 +1484,14 @@ private val ROUTE_SEGMENT = Regex("[A-Za-z][A-Za-z0-9._/-]*")
                 put("agentPreset", JsonPrimitive(agentPreset))
             },
             String.serializer(),
+        )
+
+    /** `agentPresets/label` — display metadata for the preset a Session records. */
+    suspend fun agentPresetLabel(sessionId: String): RpcResult<AgentPresetLabel?> =
+        call(
+            "agentPresets/label",
+            args { put("agentId", JsonPrimitive(sessionId)) },
+            AgentPresetLabel.serializer().nullable,
         )
 
     /** `agentPresets/read` — reads one preset's source document. */

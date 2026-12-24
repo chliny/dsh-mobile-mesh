@@ -1207,7 +1207,7 @@ private fun WorkspaceHeader(
     sortHandleContent: @Composable () -> Unit = {},
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var archivingAll by remember { mutableStateOf(false) }
     var archiveAllNotice by remember { mutableStateOf<String?>(null) }
@@ -1299,9 +1299,9 @@ private fun WorkspaceHeader(
                 menuOpen = false
                 onNewSession()
             },
-            onRename = {
+            onEdit = {
                 menuOpen = false
-                renaming = true
+                editing = true
             },
             archiveAllEnabled = archiveAllEnabled,
             onArchiveAll = {
@@ -1315,15 +1315,10 @@ private fun WorkspaceHeader(
         )
     }
 
-    if (renaming) {
-        RenameDialog(
-            initial = workspace.title,
-            title = stringResource(R.string.chatlist_workspace_rename),
-            onDismiss = { renaming = false },
-            onConfirm = {
-                scope.launch { store.renameWorkspace(workspace.workspaceId, it) }
-                renaming = false
-            },
+    if (editing) {
+        EditWorkspaceDialog(
+            workspace = workspace,
+            onDismiss = { editing = false },
         )
     }
     if (deleting) {
@@ -1387,7 +1382,7 @@ private fun WorkspaceMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     onNewSession: () -> Unit,
-    onRename: () -> Unit,
+    onEdit: () -> Unit,
     onArchiveAll: () -> Unit,
     archiveAllEnabled: Boolean,
     onDelete: () -> Unit,
@@ -1397,9 +1392,9 @@ private fun WorkspaceMenu(
             onDismiss()
             onNewSession()
         }
-        ChatListMenuItem(stringResource(R.string.chatlist_workspace_rename), Icons.Filled.Edit) {
+        ChatListMenuItem(stringResource(R.string.chatlist_workspace_edit), Icons.Filled.Edit) {
             onDismiss()
-            onRename()
+            onEdit()
         }
         ChatListMenuItem(
             stringResource(R.string.chatlist_workspace_archive_all),
@@ -1842,6 +1837,24 @@ private fun NewWorkspaceDialog(
     onDismiss: () -> Unit,
     onCreate: (String) -> Unit,
 ) {
+    WorkspaceDirectoryPickerDialog(
+        titleRes = R.string.chatlist_new_workspace,
+        confirmRes = R.string.common_save,
+        homeCwd = homeCwd,
+        onDismiss = onDismiss,
+        onPick = onCreate,
+    )
+}
+
+/** Shared Host directory picker for adopting a workspace or adding a folder to one. */
+@Composable
+internal fun WorkspaceDirectoryPickerDialog(
+    titleRes: Int,
+    confirmRes: Int,
+    homeCwd: String?,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
     val store = rememberSessionStore()
     val scope = rememberCoroutineScope()
     val notConnected = stringResource(R.string.err_not_connected)
@@ -1890,7 +1903,7 @@ private fun NewWorkspaceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.chatlist_new_workspace)) },
+        title = { Text(stringResource(titleRes)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.small)) {
                 OutlinedTextField(
@@ -1975,9 +1988,9 @@ private fun NewWorkspaceDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { selectedPath?.let(onCreate) },
+                onClick = { selectedPath?.let(onPick) },
                 enabled = selectedPath != null && !loading,
-            ) { Text(stringResource(R.string.common_save)) }
+            ) { Text(stringResource(confirmRes)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }

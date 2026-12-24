@@ -7,13 +7,24 @@ import kotlinx.serialization.Serializable
  * Workspace DTOs retain legacy Host payload defaults and support the `workspace/follow` complete
  * replacement snapshot introduced by DeepSeek Harness commit 86a402200d. The frame discriminant
  * is decoded by [WorkspaceFollowFrameSerializer] in SessionHistoryDtos.kt.
+ *
+ * Harness 0.4.0-alpha.1 adds [EnvironmentView] beside each Workspace and `workspace/updateEnvironment`
+ * plus `workspace/checkResources`; the new fields are optional here so older Hosts still decode.
  */
 
 /** One workspace row: the record projection every workspace.* value carries. */
 @Serializable
 data class WorkspaceView(
     @SerialName("workspaceId") val workspaceId: String,
-    /** Canonical directory path (host-side realpath canon). */
+    /**
+     * The saved environment this Workspace owns (harness 0.4.0-alpha.1); empty when an older Host
+     * sent only its single `path` directory.
+     */
+    @SerialName("defaultEnvironmentId") val defaultEnvironmentId: String = "",
+    /**
+     * Main directory of the Workspace's default environment (host-side realpath canon). Several
+     * Workspaces may now share one directory, so `workspaceId` identifies a Workspace.
+     */
     @SerialName("path") val path: String,
     /** Display title (defaults to the path basename at create). */
     @SerialName("title") val title: String,
@@ -23,6 +34,22 @@ data class WorkspaceView(
     @SerialName("createdAt") val createdAt: String,
     /** ISO-8601 last-mutation instant. */
     @SerialName("updatedAt") val updatedAt: String,
+)
+
+/** One directory resource of a saved environment (harness 0.4.0-alpha.1). `dir` is the only kind. */
+@Serializable
+data class EnvironmentResource(
+    @SerialName("kind") val kind: String = "dir",
+    @SerialName("path") val path: String,
+)
+
+/** One saved environment: the ordered resources of a Workspace, the main directory first. */
+@Serializable
+data class EnvironmentView(
+    @SerialName("environmentId") val environmentId: String,
+    @SerialName("resources") val resources: List<EnvironmentResource> = emptyList(),
+    @SerialName("createdAt") val createdAt: String = "",
+    @SerialName("updatedAt") val updatedAt: String = "",
 )
 
 // ---- workspace.* request payloads ----
@@ -95,12 +122,40 @@ data class WorkspaceUnpinSessionRequest(@SerialName("sessionId") val sessionId: 
 @Serializable
 data class WorkspacePinValue(@SerialName("pinnedSessionIds") val pinnedSessionIds: List<String>)
 
+/** Request payload of `workspace/updateEnvironment` (harness 0.4.0-alpha.1). */
+@Serializable
+data class EnvironmentUpdateRequest(
+    @SerialName("environmentId") val environmentId: String,
+    /** Complete replacement list, at least one, with the main directory first. */
+    @SerialName("resources") val resources: List<EnvironmentResource> = emptyList(),
+)
+
+/** Value of `workspace/updateEnvironment`. */
+@Serializable
+data class EnvironmentValue(
+    @SerialName("environment") val environment: EnvironmentView,
+)
+
+/** Request payload of `workspace/checkResources` (harness 0.4.0-alpha.1). */
+@Serializable
+data class EnvironmentResourcesCheckRequest(
+    @SerialName("resources") val resources: List<EnvironmentResource> = emptyList(),
+)
+
+/** Value of `workspace/checkResources`: resources unavailable on this Host, in request order. */
+@Serializable
+data class EnvironmentResourcesCheckValue(
+    @SerialName("unavailable") val unavailable: List<EnvironmentResource> = emptyList(),
+)
+
 // ---- workspace.* response values ----
 
 /** Complete reconnect baseline carried by `workspace/follow`. */
 @Serializable
 data class WorkspaceBaseline(
     @SerialName("items") val items: List<WorkspaceView> = emptyList(),
+    /** Default environment of each Workspace in [items], in the same order (0.4.0-alpha.1). */
+    @SerialName("environments") val environments: List<EnvironmentView> = emptyList(),
     @SerialName("archivedSessionIds") val archivedSessionIds: List<String> = emptyList(),
     /** Absent on older Hosts that have no pin methods. */
     @SerialName("pinnedSessionIds") val pinnedSessionIds: List<String> = emptyList(),

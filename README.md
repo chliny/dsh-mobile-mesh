@@ -93,7 +93,11 @@ DeepSeek Harness can execute commands and read or write files on its host. Any c
 
 ## Compatibility and protocol baseline
 
-Currently compatible up to DeepSeek Harness `v0.3.0-rc.4` (`9e7a095561`).
+Currently compatible up to DeepSeek Harness `v0.4.0-alpha.1` (`e018ed8b99`).
+
+Harness 0.4.0-alpha.1 adds saved workspace environments (`workspace/updateEnvironment`, `workspace/checkResources`, and environment follow frames), `session/resumeQueue`, a follow header carrying the working directory, a separate `worktreeUi` namespace for the New Session worktree, `agentPresets/label`, optional job descriptions, Workspace destinations for scheduled tasks, and auxiliary-model choices in the model catalog. The app edits a workspace's folders and shows auxiliary-model choices only when `workspace/follow` and `models/catalog` publish those shapes; otherwise older Hosts keep the name-only rename, hide the auxiliary section, and use the legacy `forgePanel` worktree methods when `worktreeUi/follow` is reported missing. Resuming the queue is a user-triggered action: a missing route is reported as unsupported instead of being probed with a mutation. Scheduled tasks display the Workspace the Host returns, but do not send a new `workspaceId` without a safe capability probe; environment events stay out of the transcript.
+
+Settings → Webhooks manages the `@deepseek-ai/dsh-webhook-github` adapters the Host exposes: it edits their published configuration, toggles managed-profile entries, and stores or clears each adapter's signing credential through the Host credential API. Webhook rules remain Host-profile modules because Harness exposes no rule CRUD or delivery-history API.
 
 The app does not assume capabilities from a version number: on connection it probes the Host's interfaces to decide whether a capability is available and which generation of interface to use, and it keeps working with older Hosts.
 

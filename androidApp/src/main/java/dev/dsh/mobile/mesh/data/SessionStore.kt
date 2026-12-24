@@ -21,6 +21,7 @@ import dev.dsh.mobile.mesh.core.wire.RemoteStreamException
 import dev.dsh.mobile.mesh.core.wire.decodeFromJsonElement
 import dev.dsh.mobile.mesh.core.wire.dto.APPROVAL_REQUEST_EVENT
 import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetListValue
+import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetLabel
 import dev.dsh.mobile.mesh.core.wire.dto.ApprovalOutcome
 import dev.dsh.mobile.mesh.core.wire.dto.ApprovalRequestEvent
 import dev.dsh.mobile.mesh.core.wire.dto.AskUserQuestionAnswer
@@ -48,6 +49,10 @@ import dev.dsh.mobile.mesh.core.wire.dto.FileUploadValue
 import dev.dsh.mobile.mesh.core.wire.dto.GoalRef
 import dev.dsh.mobile.mesh.core.wire.dto.GoalSnapshot
 import dev.dsh.mobile.mesh.core.wire.dto.DirectoryListing
+import dev.dsh.mobile.mesh.core.wire.dto.EnvironmentResource
+import dev.dsh.mobile.mesh.core.wire.dto.EnvironmentResourcesCheckRequest
+import dev.dsh.mobile.mesh.core.wire.dto.EnvironmentUpdateRequest
+import dev.dsh.mobile.mesh.core.wire.dto.EnvironmentView
 import dev.dsh.mobile.mesh.core.wire.dto.HostDescription
 import dev.dsh.mobile.mesh.core.wire.dto.ImageLimitsView
 import dev.dsh.mobile.mesh.core.wire.dto.ImageAttachmentRef
@@ -100,10 +105,12 @@ import dev.dsh.mobile.mesh.core.wire.dto.SessionProjectionsRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SessionProjectionsBlock
 import dev.dsh.mobile.mesh.core.wire.dto.SessionPromptRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SessionRenameRequest
+import dev.dsh.mobile.mesh.core.wire.dto.SessionResumeQueueRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SessionSelectModelRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SessionStatsView
 import dev.dsh.mobile.mesh.core.wire.dto.SessionSummary
 import dev.dsh.mobile.mesh.core.wire.dto.SessionUpdateQueueRequest
+import dev.dsh.mobile.mesh.core.wire.dto.decodeHeader
 import dev.dsh.mobile.mesh.core.wire.dto.SkillEntry
 import dev.dsh.mobile.mesh.core.wire.dto.SkillListRequest
 import dev.dsh.mobile.mesh.core.wire.dto.SubagentCatalogProjectionEntry
@@ -230,6 +237,8 @@ data class WorkspaceRow(
      * tiebreak for recency ranking, never the primary key.
      */
     val updatedAtEpoch: Long = 0L,
+    /** Saved environment this Workspace owns; empty on Hosts before 0.4.0-alpha.1. */
+    val defaultEnvironmentId: String = "",
 )
 
 /** What a slash command did, so the caller can report it without re-reading the wire. */
@@ -306,6 +315,7 @@ private fun WorkspaceView.toRow(): WorkspaceRow = WorkspaceRow(
     title = title,
     sessionIds = sessionIds,
     updatedAtEpoch = runCatching { Instant.parse(updatedAt).toEpochMilli() }.getOrDefault(0L),
+    defaultEnvironmentId = defaultEnvironmentId,
 )
 
 /** A pending sandbox/permission approval the user can answer (allow-once / reject). */
@@ -565,6 +575,19 @@ class SessionStore @Inject constructor(
     private val _pinAvailable = MutableStateFlow(false)
     val pinAvailable: StateFlow<Boolean> = _pinAvailable.asStateFlow()
 
+    /** Saved environments delivered by `workspace/follow` (harness 0.4.0-alpha.1), keyed by id. */
+    private val environmentById = LinkedHashMap<String, EnvironmentView>()
+    private val _workspaceEnvironments = MutableStateFlow<Map<String, EnvironmentView>>(emptyMap())
+    val workspaceEnvironments: StateFlow<Map<String, EnvironmentView>> = _workspaceEnvironments.asStateFlow()
+
+    /** Paths of folders the latest `workspace/checkResources` answers found unavailable. */
+    private val unavailableDirectorySet = HashSet<String>()
+    private val workspaceDirectoryCheckSeq = HashMap<String, Long>()
+    private var workspaceDirectoryCheckSerial = 0L
+    private val _unavailableWorkspaceDirectories = MutableStateFlow<Set<String>>(emptySet())
+    val unavailableWorkspaceDirectories: StateFlow<Set<String>> =
+        _unavailableWorkspaceDirectories.asStateFlow()
+
     /**
      * Enabled automation tasks per Session they deliver into, keyed by Session id.
      *
@@ -764,6 +787,11 @@ class SessionStore @Inject constructor(
 
     private val _agentPresets = MutableStateFlow<AgentPresetListValue?>(null)
     val agentPresets: StateFlow<AgentPresetListValue?> = _agentPresets.asStateFlow()
+
+    /** Per-preset display metadata from `agentPresets/label`, keyed by preset id. */
+    private val _remoteAgentPresetLabels = MutableStateFlow<Map<String, AgentPresetLabel>>(emptyMap())
+    val remoteAgentPresetLabels: StateFlow<Map<String, AgentPresetLabel>> =
+        _remoteAgentPresetLabels.asStateFlow()
 
     private val _plugins = MutableStateFlow<PluginInventorySnapshot?>(null)
 
@@ -968,6 +996,8 @@ class SessionStore @Inject constructor(
     private val pendingQueueSubmissionBySession = mutableSetOf<String>()
     private data class OptimisticPrompt(val requestId: String, val text: String)
     private var agentPresetsCache: AgentPresetListValue? = null
+    private val agentPresetLabelRequested = HashSet<String>()
+    private var agentPresetLabelUnsupportedGeneration: String? = null
     private var commandsCache: List<CommandDescriptor>? = null
 
     /** The open session's live journal. Cancelled and replaced whenever the open session changes. */
@@ -1155,6 +1185,15 @@ class SessionStore @Inject constructor(
             sessionMembershipRevision = 0L
             workspaceRows.clear()
             workspaceOrder.clear()
+            environmentById.clear()
+            _workspaceEnvironments.value = emptyMap()
+            unavailableDirectorySet.clear()
+            workspaceDirectoryCheckSeq.clear()
+            workspaceDirectoryCheckSerial = 0L
+            _unavailableWorkspaceDirectories.value = emptySet()
+            agentPresetLabelRequested.clear()
+            agentPresetLabelUnsupportedGeneration = null
+            _remoteAgentPresetLabels.value = emptyMap()
             conversationCache.clear()
             changesPayloads.clear()
             currentId = null
@@ -1600,6 +1639,7 @@ class SessionStore @Inject constructor(
                 }
             }
             "commands/change" -> scope.launch { refreshCommands() }
+            "auxiliary-model/changed" -> scope.launch { refreshModelCatalog() }
             "agent-preset/selected" -> scope.launch {
                 refreshAgentPresets()
                 refreshCommands()
@@ -1964,6 +2004,11 @@ class SessionStore @Inject constructor(
                 workspaceOrder.clear()
                 for (w in snapshot.items) workspaceRows[w.workspaceId] = w.toRow()
                 workspaceOrder.addAll(snapshot.items.map { it.workspaceId })
+                environmentById.clear()
+                for (environment in snapshot.environments) {
+                    environmentById[environment.environmentId] = environment
+                }
+                _workspaceEnvironments.value = environmentById.toMap()
                 _workspacesLoaded.value = true
                 archived = snapshot.archivedSessionIds.toSet()
                 _archivedSessionIds.value = archived
@@ -1976,6 +2021,8 @@ class SessionStore @Inject constructor(
             is WorkspaceFollowFrame.Order -> setWorkspaceOrder(frame.workspaceIds)
             is WorkspaceFollowFrame.Archived -> setArchived(frame.archivedSessionIds)
             is WorkspaceFollowFrame.Pinned -> _pinnedSessionIds.value = frame.pinnedSessionIds
+            is WorkspaceFollowFrame.Environment -> upsertEnvironment(frame.environment)
+            is WorkspaceFollowFrame.EnvironmentRemoved -> removeEnvironment(frame.environmentId)
             is WorkspaceFollowFrame.Unknown -> log("unknown workspace frame ${frame.type}")
         }
     }
@@ -2472,6 +2519,42 @@ class SessionStore @Inject constructor(
             if (!workspaceRows.containsKey(workspace.workspaceId)) workspaceOrder.add(workspace.workspaceId)
             workspaceRows[workspace.workspaceId] = row
             emitWorkspacesLocked()
+        }
+    }
+
+    private fun isoEpochMillis(value: String): Long =
+        runCatching { Instant.parse(value).toEpochMilli() }.getOrDefault(0L)
+
+    /** Merge one saved environment; an older unary echo cannot overwrite a newer follow frame. */
+    private fun upsertEnvironment(environment: EnvironmentView) {
+        synchronized(lock) {
+            val current = environmentById[environment.environmentId]
+            if (current != null && current.updatedAt.isNotEmpty() && environment.updatedAt.isNotEmpty() &&
+                isoEpochMillis(current.updatedAt) > isoEpochMillis(environment.updatedAt)
+            ) return
+            environmentById[environment.environmentId] = environment
+            _workspaceEnvironments.value = environmentById.toMap()
+            val environmentUpdated = isoEpochMillis(environment.updatedAt)
+            val mainDirectory = environment.resources.firstOrNull { it.kind == "dir" }?.path
+            var changed = false
+            for ((id, row) in workspaceRows) {
+                if (row.defaultEnvironmentId != environment.environmentId) continue
+                val nextPath = mainDirectory ?: row.path
+                val nextUpdated = maxOf(row.updatedAtEpoch, environmentUpdated)
+                if (nextPath != row.path || nextUpdated != row.updatedAtEpoch) {
+                    workspaceRows[id] = row.copy(path = nextPath, updatedAtEpoch = nextUpdated)
+                    changed = true
+                }
+            }
+            if (changed) emitWorkspacesLocked()
+        }
+    }
+
+    private fun removeEnvironment(environmentId: String) {
+        synchronized(lock) {
+            if (environmentById.remove(environmentId) != null) {
+                _workspaceEnvironments.value = environmentById.toMap()
+            }
         }
     }
 
@@ -3171,6 +3254,7 @@ class SessionStore @Inject constructor(
         val envelopes = expandRecords(frame.records)
         val page = historyTail(envelopes, INITIAL_TRANSCRIPT_MESSAGE_COUNT)
         val overDelivered = envelopes.size > page.size
+        val header = frame.decodeHeader()
         synchronized(lock) {
             if (currentId != sessionId) return@synchronized
             followCursor = frame.cursor
@@ -3185,9 +3269,20 @@ class SessionStore @Inject constructor(
             // briefly hides the "DeepSeek is thinking" row during reconnect/open races.
             val foldedRunning = EventFold(sessionId).fold(currentEvents).running
             runningBySession[sessionId] = runningStateFromSnapshot(runningBySession[sessionId], foldedRunning)
+            val headerCwd = header?.cwd?.takeIf { it.isNotBlank() }
             sessionRows[sessionId]?.let { row ->
-                if (row.running != runningBySession[sessionId]) {
-                    sessionRows[sessionId] = row.copy(running = runningBySession[sessionId] == true)
+                var next = row
+                if (next.running != runningBySession[sessionId]) {
+                    next = next.copy(running = runningBySession[sessionId] == true)
+                }
+                // The opening header is the authoritative original project directory; a Host
+                // that omits it leaves the list row's directory untouched.
+                if (headerCwd != null && next.cwd != headerCwd) {
+                    next = next.copy(cwd = headerCwd)
+                }
+                if (next != row) {
+                    sessionRows[sessionId] = next
+                    emitSessionsLocked()
                 }
             }
             currentHasMore = frame.hasMore || overDelivered
@@ -3202,7 +3297,43 @@ class SessionStore @Inject constructor(
             liveAssistant.seed(frame.assistantStream)
             rebuildCurrentLocked()
         }
+        requestAgentPresetLabel(sessionId, header?.agentPreset)
         if (currentSessionId.value == sessionId) clearConnectionError()
+    }
+
+    /**
+     * Read the display label for the preset the Session records (harness 0.4.0-alpha.1).
+     *
+     * The route is read-only and optional; a structured missing route disables it for the
+     * current generation so older Hosts see at most one refusal. The roster remains the primary
+     * source, and the label only fills a name the roster could not provide.
+     */
+    private fun requestAgentPresetLabel(sessionId: String, agentPreset: String?) {
+        val generation = connectionManager.generation ?: return
+        val key = sessionId + "\u0000" + agentPreset.orEmpty()
+        synchronized(lock) {
+            if (agentPresetLabelUnsupportedGeneration == generation.clientId) return
+            if (!agentPresetLabelRequested.add(key)) return
+        }
+        scope.launch {
+            val api = apiOrNull() ?: return@launch
+            when (val result = api.agentPresetLabel(sessionId)) {
+                is RpcResult.Ok -> result.value?.let { label ->
+                    synchronized(lock) {
+                        if (connectionManager.generation?.clientId == generation.clientId) {
+                            _remoteAgentPresetLabels.value = _remoteAgentPresetLabels.value + (label.id to label)
+                        }
+                    }
+                }
+                is RpcResult.Err -> if (missingUnaryRemoteEndpoint(result.error, "agentPresets/label")) {
+                    synchronized(lock) {
+                        if (connectionManager.generation?.clientId == generation.clientId) {
+                            agentPresetLabelUnsupportedGeneration = generation.clientId
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /** One live event. */
@@ -4028,6 +4159,23 @@ class SessionStore @Inject constructor(
         }
     }
 
+    /**
+     * Wake an idle Agent to consume the pending queue in original order (harness 0.4.0-alpha.1).
+     *
+     * The route is user-triggered, never probed automatically: a Host that does not have it
+     * answers a structured missing route and nothing is mutated. The caller reports that refusal.
+     */
+    suspend fun resumeQueue(): RpcResult<Unit> {
+        val sid = currentSessionId.value
+            ?: return RpcResult.Err(RpcError("session/not-found", "No session is open"))
+        val api = apiOrNull()
+            ?: return RpcResult.Err(RpcError("internal", "Not connected"))
+        return when (val result = api.sessionResumeQueue(SessionResumeQueueRequest(sid))) {
+            is RpcResult.Ok -> RpcResult.Ok(Unit)
+            is RpcResult.Err -> result
+        }
+    }
+
     suspend fun respondApproval(sessionId: String, approvalId: String, allow: Boolean) {
         val api = apiOrNull() ?: return
         val request = synchronized(lock) { approvalRequests[approvalId] }
@@ -4597,11 +4745,74 @@ class SessionStore @Inject constructor(
         }
     }
 
-    suspend fun renameWorkspace(id: String, title: String) {
-        val api = apiOrNull() ?: return
-        when (val r = api.workspaceRename(WorkspaceRenameRequest(id, title))) {
-            is RpcResult.Ok -> applyWorkspaceValue(r.value)
-            is RpcResult.Err -> setConnectionError(r.error.message)
+    suspend fun renameWorkspace(id: String, title: String): RpcResult<Unit> {
+        val api = apiOrNull()
+            ?: return RpcResult.Err(RpcError("internal", "Not connected"))
+        return when (val r = api.workspaceRename(WorkspaceRenameRequest(id, title))) {
+            is RpcResult.Ok -> {
+                applyWorkspaceValue(r.value)
+                RpcResult.Ok(Unit)
+            }
+            is RpcResult.Err -> r
+        }
+    }
+
+    /**
+     * Replace one saved environment's folders with the complete new list, main folder first.
+     * The unary answer is applied immediately; the authoritative follow frame reconciles it.
+     */
+    suspend fun updateWorkspaceEnvironment(
+        environmentId: String,
+        resources: List<EnvironmentResource>,
+    ): RpcResult<Unit> {
+        val generation = connectionManager.generation
+        val api = apiOrNull()
+            ?: return RpcResult.Err(RpcError("internal", "Not connected"))
+        val result = api.workspaceUpdateEnvironment(EnvironmentUpdateRequest(environmentId, resources))
+        if (generation != null && connectionManager.generation !== generation) {
+            return RpcResult.Err(RpcError("internal", "The connection generation changed"))
+        }
+        return when (result) {
+            is RpcResult.Ok -> {
+                upsertEnvironment(result.value.environment)
+                RpcResult.Ok(Unit)
+            }
+            is RpcResult.Err -> result
+        }
+    }
+
+    /**
+     * Ask the Host which supplied folders are unavailable right now and record the answer per
+     * path. A timeout, refusal, or missing route leaves the recorded set unchanged.
+     */
+    suspend fun checkWorkspaceResources(resources: List<EnvironmentResource>): RpcResult<Unit> {
+        if (resources.isEmpty()) return RpcResult.Ok(Unit)
+        val generation = connectionManager.generation
+        val api = apiOrNull()
+            ?: return RpcResult.Err(RpcError("internal", "Not connected"))
+        val serial = synchronized(lock) { ++workspaceDirectoryCheckSerial }
+        val result = api.workspaceCheckResources(EnvironmentResourcesCheckRequest(resources))
+        if (generation != null && connectionManager.generation !== generation) {
+            return RpcResult.Err(RpcError("internal", "The connection generation changed"))
+        }
+        return when (result) {
+            is RpcResult.Ok -> {
+                val unavailable = result.value.unavailable.mapTo(hashSetOf()) { it.path }
+                synchronized(lock) {
+                    for (resource in resources) {
+                        if ((workspaceDirectoryCheckSeq[resource.path] ?: 0L) > serial) continue
+                        workspaceDirectoryCheckSeq[resource.path] = serial
+                        if (resource.path in unavailable) {
+                            unavailableDirectorySet.add(resource.path)
+                        } else {
+                            unavailableDirectorySet.remove(resource.path)
+                        }
+                    }
+                    _unavailableWorkspaceDirectories.value = unavailableDirectorySet.toSet()
+                }
+                RpcResult.Ok(Unit)
+            }
+            is RpcResult.Err -> result
         }
     }
 

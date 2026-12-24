@@ -37,6 +37,16 @@ class EventFoldTest {
     }
 
     @Test
+    fun `environment change advances the cursor without a transcript row`() {
+        val snapshot = EventFold("s1").fold(listOf(
+            event("environment/change", 1, buildJsonObject { put("environmentId", "e1") }),
+        ))
+        assertTrue(snapshot.nodes.isEmpty())
+        assertTrue(snapshot.blank)
+        assertEquals(1L, snapshot.lastSeq)
+    }
+
+    @Test
     fun `consecutive compaction events collapse into one node and keep summary`() {
         val events = listOf(
             event("compaction/start", 1, buildJsonObject { put("text", "Compacting") }),

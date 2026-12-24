@@ -62,6 +62,7 @@ class PendingInteractionGenerationTest {
         mux.awaitOpen()
         val manager = Mockito.mock(ConnectionManager::class.java)
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         val state = MutableStateFlow(
             ConnectionUiState(
                 phase = ConnectionPhase.CONNECTED,

@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import dev.dsh.mobile.mesh.R
 import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetEntry
+import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetLabel
 import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetListValue
 import dev.dsh.mobile.mesh.core.wire.dto.GoalPhase
 import dev.dsh.mobile.mesh.core.wire.dto.JobStatus
@@ -133,9 +134,15 @@ private fun builtInPresetStrings(entry: AgentPresetEntry): Pair<Int, Int>? =
  * deployment that has not replaced that preset, and corrects itself the moment the roster lands.
  */
 @Composable
-internal fun agentPresetLabel(id: String, roster: AgentPresetListValue?): String {
+internal fun agentPresetLabel(
+    id: String,
+    roster: AgentPresetListValue?,
+    remoteLabel: AgentPresetLabel? = null,
+): String {
     val entry = roster?.presets?.firstOrNull { it.id == id }
     if (entry != null) return entry.displayName()
+    val remoteName = remoteLabel?.takeIf { it.id == id }?.name?.takeIf { it.isNotBlank() }
+    if (remoteName != null) return remoteName
     return builtInPresetStrings(id)?.let { stringResource(it.first) } ?: id
 }
 

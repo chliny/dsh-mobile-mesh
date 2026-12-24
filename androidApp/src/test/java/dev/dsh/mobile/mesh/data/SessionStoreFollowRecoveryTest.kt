@@ -9,11 +9,19 @@ import dev.dsh.mobile.mesh.connection.HostConfig
 import dev.dsh.mobile.mesh.core.wire.DshApiClient
 import dev.dsh.mobile.mesh.core.wire.HostGeneration
 import dev.dsh.mobile.mesh.core.wire.RemoteStreamMux
+import dev.dsh.mobile.mesh.core.wire.RpcError
+import dev.dsh.mobile.mesh.core.wire.RpcResult
 import dev.dsh.mobile.mesh.core.wire.WsChannel
 import dev.dsh.mobile.mesh.core.wire.WsChannelSink
+import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetLabel
 import dev.dsh.mobile.mesh.core.wire.dto.HostDescription
 import dev.dsh.mobile.mesh.core.wire.dto.RemoteEventFrame
+import dev.dsh.mobile.mesh.core.wire.dto.SessionListValue
+import dev.dsh.mobile.mesh.core.wire.dto.SessionResumeQueueRequest
+import dev.dsh.mobile.mesh.core.wire.dto.SessionResumeQueueValue
+import dev.dsh.mobile.mesh.core.wire.dto.SessionSummary
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -27,6 +35,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito
@@ -88,6 +97,103 @@ class SessionStoreFollowRecoveryTest {
     }
 
     @Test
+    fun `follow header cwd updates the authoritative session row`() = runBlocking {
+        withStore(configureApi = { api ->
+            Mockito.`when`(api.sessionList(null)).thenReturn(RpcResult.Ok(SessionListValue(
+                listOf(SessionSummary(sessionId = "s", updatedAt = 1, running = false, blank = false, cwd = "/old")),
+            )))
+        }) { store, channel ->
+            store.refreshSessions()
+            awaitCondition { store.sessions.value.singleOrNull()?.cwd == "/old" }
+            store.openSession("s")
+            awaitCondition { channel.followIds.size == 1 }
+            channel.emit(snapshot(channel.followIds[0], 1, "first", cwd = "/new"))
+            awaitCondition { store.sessions.value.single().cwd == "/new" }
+
+            // An older Host's header omits cwd: the row keeps the directory it already knew.
+            channel.emit(snapshot(channel.followIds[0], 2, "second"))
+            awaitCondition {
+                store.currentConversation.value?.projections?.get("recoveryTest")?.jsonPrimitive?.content == "second"
+            }
+            assertEquals("/new", store.sessions.value.single().cwd)
+        }
+    }
+
+    @Test
+    fun `resume queue calls the new route and keeps a missing-route refusal`() = runBlocking {
+        withStore(configureApi = { api ->
+            Mockito.`when`(api.sessionResumeQueue(SessionResumeQueueRequest("s"))).thenReturn(
+                RpcResult.Ok(SessionResumeQueueValue()),
+                RpcResult.Err(RpcError(
+                    "gateway/invocation-unavailable",
+                    "route absent",
+                    JsonObject(emptyMap()),
+                )),
+            )
+        }) { store, _ ->
+            store.openSession("s")
+            awaitCondition { store.currentSessionId.value == "s" }
+            assertTrue(store.resumeQueue() is RpcResult.Ok)
+            val missing = store.resumeQueue()
+            assertTrue(missing is RpcResult.Err)
+            assertEquals("gateway/invocation-unavailable", (missing as RpcResult.Err).error.code)
+        }
+    }
+
+    @Test
+    fun `follow header preset reads one label and caches it by preset id`() = runBlocking {
+        val calls = AtomicInteger()
+        withStore(configureApi = { api ->
+            Mockito.`when`(api.agentPresetLabel("s")).thenAnswer { invocation ->
+                calls.incrementAndGet()
+                RpcResult.Ok(AgentPresetLabel("custom", "Custom preset", "Description"))
+            }
+        }) { store, channel ->
+            store.openSession("s")
+            awaitCondition { channel.followIds.size == 1 }
+            val streamId = channel.followIds.single()
+            channel.emit(snapshot(streamId, 1, "first", agentPreset = "custom"))
+            awaitCondition { store.remoteAgentPresetLabels.value["custom"]?.name == "Custom preset" }
+            channel.emit(snapshot(streamId, 2, "second", agentPreset = "custom"))
+            awaitCondition {
+                store.currentConversation.value?.projections?.get("recoveryTest")?.jsonPrimitive?.content == "second"
+            }
+            assertEquals(1, calls.get())
+        }
+    }
+
+    @Test
+    fun `missing label route is remembered for the generation instead of probed again`() = runBlocking {
+        val calls = AtomicInteger()
+        withStore(configureApi = { api ->
+            Mockito.`when`(api.agentPresetLabel("s")).thenAnswer { invocation ->
+                calls.incrementAndGet()
+                RpcResult.Err(RpcError(
+                    "gateway/invocation-unavailable",
+                    "route absent",
+                    JsonObject(mapOf("endpoint" to kotlinx.serialization.json.JsonPrimitive("agentPresets/label"))),
+                ))
+            }
+        }) { store, channel ->
+            store.openSession("s")
+            awaitCondition { channel.followIds.size == 1 }
+            val streamId = channel.followIds.single()
+            channel.emit(snapshot(streamId, 1, "first", agentPreset = "custom"))
+            awaitCondition { calls.get() == 1 }
+            val unsupported = SessionStore::class.java
+                .getDeclaredField("agentPresetLabelUnsupportedGeneration")
+                .apply { isAccessible = true }
+            awaitCondition { unsupported.get(store) == "g1" }
+            channel.emit(snapshot(streamId, 2, "second", agentPreset = "another"))
+            awaitCondition {
+                store.currentConversation.value?.projections?.get("recoveryTest")?.jsonPrimitive?.content == "second"
+            }
+            assertEquals(1, calls.get())
+            assertTrue(store.remoteAgentPresetLabels.value.isEmpty())
+        }
+    }
+
+    @Test
     fun `follow business failure is reported without retry`() = runBlocking {
         withStore { store, channel ->
             store.openSession("s")
@@ -108,13 +214,17 @@ class SessionStoreFollowRecoveryTest {
         SessionStore::class.java.getDeclaredField("followJob").apply { isAccessible = true }.get(store)
             as kotlinx.coroutines.Job?
 
-    private suspend fun withStore(block: suspend (SessionStore, FakeChannel) -> Unit) {
+    private suspend fun withStore(
+        configureApi: suspend (DshApiClient) -> Unit = {},
+        block: suspend (SessionStore, FakeChannel) -> Unit,
+    ) {
         lateinit var channel: FakeChannel
         val mux = RemoteStreamMux { sink -> FakeChannel(sink).also { channel = it } }
         mux.start()
         mux.awaitOpen()
         val manager = Mockito.mock(ConnectionManager::class.java)
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         val generation = HostGeneration(HostDescription("/home"), "g1", mux)
         Mockito.`when`(manager.state).thenReturn(MutableStateFlow(ConnectionUiState(
             phase = ConnectionPhase.CONNECTING, host = HostConfig("host", "Host", "localhost", 3080),
@@ -124,6 +234,7 @@ class SessionStoreFollowRecoveryTest {
         Mockito.`when`(manager.connectedGenerations).thenReturn(MutableSharedFlow<HostGeneration>())
         Mockito.`when`(manager.eventFrames).thenReturn(MutableSharedFlow<RemoteEventFrame>())
         Mockito.`when`(manager.harnessProtocolChanges).thenReturn(MutableStateFlow<HarnessProtocol?>(null))
+        configureApi(api)
         val store = SessionStore(manager)
         try {
             block(store, channel)
@@ -134,8 +245,23 @@ class SessionStoreFollowRecoveryTest {
         }
     }
 
-    private fun snapshot(id: String, cursor: Int, value: String) =
-        """{"type":"item","streamId":"$id","value":{"type":"snapshot","header":{"version":2,"id":"s","createdAt":1,"isSeeded":false},"cursor":$cursor,"records":[],"hasMore":false,"projections":{"asOfSeq":$cursor,"values":{"recoveryTest":"$value"}}}}"""
+    private fun snapshot(
+        id: String,
+        cursor: Int,
+        value: String,
+        cwd: String? = null,
+        agentPreset: String? = null,
+    ): String {
+        val header = buildList {
+            add("\"version\":2")
+            add("\"id\":\"s\"")
+            add("\"createdAt\":1")
+            add("\"isSeeded\":false")
+            cwd?.let { add("\"cwd\":\"$it\"") }
+            agentPreset?.let { add("\"agentPreset\":\"$it\"") }
+        }.joinToString(",", prefix = "{", postfix = "}")
+        return """{"type":"item","streamId":"$id","value":{"type":"snapshot","header":$header,"cursor":$cursor,"records":[],"hasMore":false,"projections":{"asOfSeq":$cursor,"values":{"recoveryTest":"$value"}}}}"""
+    }
 
     private fun error(id: String, code: String) =
         """{"type":"error","streamId":"$id","error":{"code":"$code","message":"stream failed"}}"""

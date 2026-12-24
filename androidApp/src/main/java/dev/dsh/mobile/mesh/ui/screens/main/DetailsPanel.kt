@@ -64,6 +64,7 @@ import dev.dsh.mobile.mesh.core.session.ConversationSnapshot
 import dev.dsh.mobile.mesh.core.session.QueueItem
 import dev.dsh.mobile.mesh.core.session.WorkflowNode
 import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetListValue
+import dev.dsh.mobile.mesh.core.wire.dto.AgentPresetLabel
 import dev.dsh.mobile.mesh.core.wire.dto.workingDirectoryHostOf
 import dev.dsh.mobile.mesh.core.wire.dto.ContextBreakdownView
 import dev.dsh.mobile.mesh.core.wire.dto.ContextPressureView
@@ -155,6 +156,7 @@ internal fun DetailsPanel(
     // selection, so the picker is offered only where it can take effect (Web parity).
     val canSelectModel = modelSelectable(currentAddress)
     val agentPresets by store.agentPresets.collectAsStateWithLifecycle()
+    val remoteAgentPresetLabels by store.remoteAgentPresetLabels.collectAsStateWithLifecycle()
     val current = sessions.firstOrNull { it.sessionId == currentSessionId }
     // `workingDirectoryHost` is the committed record both the option and the model's change_host
     // write; it is summary-excluded, so it only rides the open Session's projections.
@@ -273,6 +275,7 @@ internal fun DetailsPanel(
                     currentPreset = currentPreset,
                     modelSelectable = canSelectModel,
                     presets = agentPresets,
+                    remotePresetLabel = currentPreset?.let { remoteAgentPresetLabels[it] },
                     onOpenModels = { sheet = DetailsSheet.Models },
                     onOpenPresets = {
                         // Open the sheet immediately; cached presets render first while a refresh
@@ -415,6 +418,7 @@ private fun ModelPresetSection(
     currentPreset: String?,
     modelSelectable: Boolean,
     presets: AgentPresetListValue?,
+    remotePresetLabel: AgentPresetLabel?,
     onOpenModels: () -> Unit,
     onOpenPresets: () -> Unit,
 ) {
@@ -422,7 +426,7 @@ private fun ModelPresetSection(
         val group = value.groups.firstOrNull { it.id == value.current.provider }
         group?.models?.firstOrNull { it.id == value.current.model }?.name ?: value.current.model
     }
-    val presetLabel = currentPreset?.let { agentPresetLabel(it, presets) }
+    val presetLabel = currentPreset?.let { agentPresetLabel(it, presets, remotePresetLabel) }
         ?: stringResource(R.string.presets_current)
     DetailSection(stringResource(R.string.details_section_model_preset)) {
         DetailRow(stringResource(R.string.details_field_model), modelLabel ?: stringResource(R.string.common_loading)) {

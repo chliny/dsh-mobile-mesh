@@ -169,6 +169,7 @@ internal fun ChatScreen(
     val permissions by store.permissions.collectAsStateWithLifecycle()
     val pendingPermission by store.pendingPermission.collectAsStateWithLifecycle()
     val agentPresets by store.agentPresets.collectAsStateWithLifecycle()
+    val remoteAgentPresetLabels by store.remoteAgentPresetLabels.collectAsStateWithLifecycle()
     val sessionStats by store.sessionStats.collectAsStateWithLifecycle()
     val tokenUsage by store.tokenUsage.collectAsStateWithLifecycle()
     val contextBreakdown by store.contextBreakdown.collectAsStateWithLifecycle()
@@ -713,7 +714,9 @@ internal fun ChatScreen(
         Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
             ChatTopBar(
                 title = title,
-                agentPresetLabel = currentSession?.agentPreset?.let { agentPresetLabel(it, agentPresets) },
+                agentPresetLabel = currentSession?.agentPreset?.let {
+                    agentPresetLabel(it, agentPresets, remoteAgentPresetLabels[it])
+                },
                 subagentCount = subagents.size,
                 jobCount = jobs.size,
                 detailsOpen = detailsOpen,

@@ -41,6 +41,7 @@ class SessionStoreListRecoveryTest {
     fun `late failed list cannot replace newer successful list`() = runBlocking {
         val manager = Mockito.mock(ConnectionManager::class.java)
         val api = Mockito.mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         val generation = HostGeneration(HostDescription("/home"), "g1", Mockito.mock(RemoteStreamMux::class.java))
         Mockito.`when`(manager.state).thenReturn(MutableStateFlow(ConnectionUiState(
             phase = ConnectionPhase.CONNECTING, host = HostConfig("host", "Host", "localhost", 3080),

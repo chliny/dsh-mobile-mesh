@@ -93,6 +93,21 @@ private val scheduleRuleKinds = listOf("at", "every", "daily", "weekly", "cron",
 /** Delivery destinations, in the order the picker lists them. */
 private val scheduleTargetKinds = listOf("session", "new_once", "new")
 
+/**
+ * Build the target an edit sends for the chosen kind. Creation values are echoed only when they
+ * came from the same Host's catalog, so a workspace-targeted task keeps its Workspace assignment
+ * instead of being rewritten as an ungrouped default; older Hosts never send those fields.
+ */
+internal fun scheduleEditTarget(
+    currentTarget: ScheduleTarget?,
+    targetKind: String,
+    targetSessionId: String?,
+): ScheduleTarget = ScheduleTarget(
+    kind = targetKind,
+    sessionId = if (targetKind == "session") targetSessionId else null,
+    create = if (targetKind == "session") null else currentTarget?.create,
+)
+
 /** Rule kinds whose value is a Host-local clock reading next to an explicit zone. */
 private val scheduleZoneKinds = setOf("daily", "weekly", "cron")
 
@@ -701,10 +716,16 @@ private fun ScheduleDetail(task: ScheduleCatalogEntry, generationId: String?, on
     val manager = rememberConnectionManager()
     val store = rememberSessionStore()
     val sessions by store.sessions.collectAsStateWithLifecycle()
+    val workspaces by store.workspaces.collectAsStateWithLifecycle()
     val archived by store.archivedSessionIds.collectAsStateWithLifecycle()
     // 0.2.2 rows name their delivery destination in `target`; older rows carry `sessionId`.
     val taskSessionId = task.deliverySessionId
     val currentTarget = task.target
+    val targetWorkspaceLabel = currentTarget?.create?.workspaceId?.let { workspaceId ->
+        workspaces.firstOrNull { it.workspaceId == workspaceId }
+            ?.let { it.title.ifBlank { basename(it.path) } }
+            ?: stringResource(R.string.schedule_workspace_deleted)
+    }
     val sessionAvailable = taskSessionId != null && taskSessionId !in archived &&
         sessions.any { it.sessionId == taskSessionId }
     val scope = rememberCoroutineScope()
@@ -772,6 +793,13 @@ private fun ScheduleDetail(task: ScheduleCatalogEntry, generationId: String?, on
                 task.rrule?.let { rule ->
                     Text(rule, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                targetWorkspaceLabel?.let { label ->
+                    Text(
+                        stringResource(R.string.schedule_workspace, label),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         item {
@@ -833,7 +861,8 @@ private fun ScheduleDetail(task: ScheduleCatalogEntry, generationId: String?, on
                     val generation = manager.generation
                     val api = manager.connectedApi
                     if (generation == null || generation.clientId != generationId || api == null) { message = unknown; return@Button }
-                    val request = ScheduleEditRequest(task.id, "update", ScheduleEditPatch(target = ScheduleTarget(targetKind, if (targetKind == "session") targetSessionId else null)), task.updatedAt)
+                    val target = scheduleEditTarget(currentTarget, targetKind, targetSessionId)
+                    val request = ScheduleEditRequest(task.id, "update", ScheduleEditPatch(target = target), task.updatedAt)
                     scope.launch {
                         busy = true
                         if (manager.generation !== generation || manager.connectedApi !== api) { busy = false; return@launch }

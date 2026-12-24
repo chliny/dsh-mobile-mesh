@@ -62,6 +62,7 @@ class SessionScheduleMarksTest {
         Mockito.`when`(manager.connectedGenerations).thenReturn(MutableSharedFlow<HostGeneration>())
         Mockito.`when`(manager.eventFrames).thenReturn(frames)
         Mockito.`when`(manager.harnessProtocolChanges).thenReturn(MutableStateFlow<HarnessProtocol?>(null))
+        stubSessionMetadata(api)
         Mockito.`when`(api.scheduleCatalog()).thenAnswer {
             catalogReads.incrementAndGet()
             catalogResult

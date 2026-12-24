@@ -614,6 +614,8 @@ private class FoldState(private val sessionId: String) {
             "approval/policy", "permission/preset", "sandbox/mode", "schedule/change", "feedback/record",
             "hook/invoked", "hook/result", "agent-preset/selected", "agent/inbox/spliced",
             "job/registered", "job/settled",
+            // Host-owned directory-grant metadata; never part of the model transcript.
+            "environment/change",
             "tool/code-dispatch", "tool/code-dispatch-start", "web/deepseek-search-llm-request",
             "session/title-llm-request",
             -> {

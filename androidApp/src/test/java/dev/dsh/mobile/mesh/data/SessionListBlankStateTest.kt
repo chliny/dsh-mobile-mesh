@@ -46,6 +46,7 @@ class SessionListBlankStateTest {
     fun `session created blank on another client shows once its first turn runs`() = runBlocking {
         val manager = mock(ConnectionManager::class.java)
         val api = mock(DshApiClient::class.java)
+        stubSessionMetadata(api)
         val control = MutableSharedFlow<JsonElement>(extraBufferCapacity = 8)
         val mux = mock(RemoteStreamMux::class.java)
         Mockito.`when`(

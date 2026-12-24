@@ -13,6 +13,7 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonEncoder
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -224,6 +225,22 @@ object ModelBadgeOrNullSerializer : KSerializer<ModelBadge?> {
     }
 }
 
+/** Lenient text decoder for optional localized labels (auxiliary task labels, harness 0.4.0-alpha.1). */
+object ModelBadgeTextOrNullSerializer : KSerializer<ModelBadgeText?> {
+    private val delegate = ModelBadgeText.serializer().nullable
+
+    override val descriptor: SerialDescriptor = delegate.descriptor
+
+    override fun serialize(encoder: Encoder, value: ModelBadgeText?) = delegate.serialize(encoder, value)
+
+    override fun deserialize(decoder: Decoder): ModelBadgeText? {
+        val jsonDecoder = decoder as? JsonDecoder ?: return delegate.deserialize(decoder)
+        return runCatching {
+            parseModelBadgeText(jsonDecoder.decodeJsonElement())
+        }.getOrNull()
+    }
+}
+
 /** Read one wire badge text, or null when the shape is not the Host's string-or-translations form. */
 private fun parseModelBadgeText(element: JsonElement?): ModelBadgeText? = when (element) {
     is JsonPrimitive -> {
@@ -274,6 +291,89 @@ data class ModelCatalogFailure(
     @SerialName("name") val name: String,
     @SerialName("message") val message: String,
 )
+
+/**
+ * One independent auxiliary task advertised by `models/catalog` (harness 0.4.0-alpha.1).
+ *
+ * [settingsNs] is the task's own preference row; [label] uses the same localized-text shape as
+ * badges and is display-only. Older Hosts omit the whole `auxiliarySlots` list.
+ */
+@Serializable
+data class AuxiliarySlotDescriptor(
+    /** Loader row of the declaring plugin, or absent for a built-in page. */
+    @SerialName("rowId") val rowId: String? = null,
+    @SerialName("settingsNs") val settingsNs: String,
+    /** Optional prebuilt privacy notice key: `history`, `fullAccess`, or `sessionLog`. */
+    @SerialName("notice") val notice: String? = null,
+    @SerialName("id") val id: String,
+    @Serializable(with = ModelBadgeTextOrNullSerializer::class)
+    @SerialName("label") val label: ModelBadgeText? = null,
+    /** `primary` follows the conversation's model; `auxiliary` follows the shared default. */
+    @SerialName("defaultModel") val defaultModel: String = "auxiliary",
+    /** `lowest` uses the selected model's least effort; `inherit` follows the shared effort. */
+    @SerialName("defaultEffort") val defaultEffort: String = "inherit",
+)
+
+/** Live preference value stored in one auxiliary task's settings row. */
+@Serializable
+data class AuxiliaryTaskPreference(
+    /** `primary`, `auxiliary`, or a complete `{provider, model}` route; absent follows the task default. */
+    @SerialName("model") val model: JsonElement? = null,
+    /** Explicit effort override; absent uses the task's declared default effort policy. */
+    @SerialName("reasoningEffort") val reasoningEffort: String? = null,
+)
+
+/** Automatic auxiliary selection previewed by `models/catalog` (harness 0.4.0-alpha.1). */
+@Serializable(with = AuxiliaryAutomaticOrNullSerializer::class)
+sealed class AuxiliaryAutomatic {
+    /** The shared automatic choice resolves to this exact route. */
+    @Serializable
+    data class Route(
+        @SerialName("provider") val provider: String,
+        @SerialName("model") val model: String,
+    ) : AuxiliaryAutomatic()
+
+    /** No listed automatic candidate matched; requests fall back to the primary model. */
+    data object Primary : AuxiliaryAutomatic()
+}
+
+/** Decode the catalog's string-or-route automatic preview; null means absent or undetermined. */
+object AuxiliaryAutomaticOrNullSerializer : KSerializer<AuxiliaryAutomatic?> {
+    override val descriptor: SerialDescriptor = buildClassSerialDescriptor("AuxiliaryAutomatic")
+
+    override fun serialize(encoder: Encoder, value: AuxiliaryAutomatic?) {
+        val json = when (value) {
+            null -> JsonNull
+            AuxiliaryAutomatic.Primary -> JsonPrimitive("primary")
+            is AuxiliaryAutomatic.Route -> JsonObject(
+                mapOf("provider" to JsonPrimitive(value.provider), "model" to JsonPrimitive(value.model)),
+            )
+        }
+        (encoder as JsonEncoder).encodeJsonElement(json)
+    }
+
+    override fun deserialize(decoder: Decoder): AuxiliaryAutomatic? {
+        val element = (decoder as? JsonDecoder)?.decodeJsonElement() ?: return null
+        return when (element) {
+            JsonNull -> null
+            is JsonPrimitive -> if (element.isString && element.content == "primary") {
+                AuxiliaryAutomatic.Primary
+            } else {
+                null
+            }
+            is JsonObject -> {
+                val provider = (element["provider"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val model = (element["model"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (provider.isNullOrBlank() || model.isNullOrBlank()) {
+                    null
+                } else {
+                    AuxiliaryAutomatic.Route(provider, model)
+                }
+            }
+            else -> null
+        }
+    }
+}
 
 /** Detached model-directory snapshot for one session (`session.models` value). */
 @Serializable
@@ -526,6 +626,12 @@ data class SessionUpdateQueueRequest(
     @SerialName("action") val action: QueueAction,
 )
 
+/** Request payload of `session.resumeQueue` (harness 0.4.0-alpha.1). */
+@Serializable
+data class SessionResumeQueueRequest(
+    @SerialName("sessionId") val sessionId: String,
+)
+
 /** Request payload of `session.cancel`. */
 @Serializable
 data class SessionCancelRequest(
@@ -607,6 +713,12 @@ data class SessionUpdateQueueValue(
     @SerialName("accepted") val accepted: Boolean = true,
 )
 
+/** Value of `session.resumeQueue` (harness 0.4.0-alpha.1). */
+@Serializable
+data class SessionResumeQueueValue(
+    @SerialName("accepted") val accepted: Boolean = true,
+)
+
 /** Value of `session.cancel`. */
 @Serializable
 data class SessionCancelValue(
@@ -631,4 +743,15 @@ data class ModelCatalog(
     @SerialName("groups") val groups: List<ModelProviderGroup> = emptyList(),
     /** Providers whose catalog lookup failed; isolated so one bad route does not empty the list. */
     @SerialName("failures") val failures: List<ModelCatalogFailure> = emptyList(),
+    /**
+     * Active auxiliary tasks when the Host composes its auxiliary-model service (0.4.0-alpha.1).
+     * Null on older Hosts and deployments without that service; an empty list is a valid answer.
+     */
+    @SerialName("auxiliarySlots") val auxiliarySlots: List<AuxiliarySlotDescriptor>? = null,
+    /**
+     * Preview of Automatic selection: an exact route, `primary` for fallback, or null when the
+     * Host could not determine it (including when the field is absent on older Hosts).
+     */
+    @Serializable(with = AuxiliaryAutomaticOrNullSerializer::class)
+    @SerialName("auxiliaryAutomatic") val auxiliaryAutomatic: AuxiliaryAutomatic? = null,
 )

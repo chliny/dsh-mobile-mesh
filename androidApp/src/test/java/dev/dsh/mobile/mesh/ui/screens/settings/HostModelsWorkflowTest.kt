@@ -74,23 +74,105 @@ class HostModelsWorkflowTest {
         }
     }
 
+    @Test fun `auxiliary model choices come from the catalog and save through settings mutate`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val manager = mock(ConnectionManager::class.java)
+        val host = ModelHost().apply { includeAuxiliary = true }
+        val api = DshApiClient(host)
+        val generation = HostGeneration(HostDescription("/host"), "g1", mock(RemoteStreamMux::class.java))
+        `when`(manager.generation).thenReturn(generation)
+        `when`(manager.connectedApi).thenReturn(api)
+        `when`(manager.state).thenReturn(MutableStateFlow(ConnectionUiState()))
+        `when`(manager.connectedGenerations).thenReturn(MutableSharedFlow<HostGeneration>())
+        val viewModel = HostModelsViewModel(manager)
+        try {
+            viewModel.refresh()
+            advanceUntilIdle()
+            val catalog = requireNotNull(viewModel.state.value.modelCatalog)
+            assertEquals("translation", catalog.auxiliarySlots?.single()?.id)
+            assertEquals("auxiliary-model-translation", catalog.auxiliarySlots?.single()?.settingsNs)
+            val shared = requireNotNull(requireNotNull(viewModel.state.value.settings).namespace("auxiliary-model"))
+
+            viewModel.saveAuxiliaryModel(shared, JsonPrimitive("automatic"))
+            advanceUntilIdle()
+            val sharedOps = host.auxiliaryOps.last()
+            assertEquals("auxiliary-model", sharedOps.first)
+            assertEquals(listOf("model", "reasoningEffort"), sharedOps.second.map { it.jsonObject.getValue("path").jsonArray.last().jsonPrimitive.content })
+            assertEquals("automatic", sharedOps.second.first().jsonObject.getValue("value").jsonPrimitive.content)
+            assertEquals("unset", sharedOps.second.last().jsonObject.getValue("op").jsonPrimitive.content)
+
+            val translation = requireNotNull(
+                requireNotNull(viewModel.state.value.settings).namespace("auxiliary-model-translation"),
+            )
+            viewModel.saveAuxiliaryModel(translation, JsonPrimitive("primary"))
+            advanceUntilIdle()
+            assertEquals("primary", host.auxiliaryOps.last().second.first().jsonObject.getValue("value").jsonPrimitive.content)
+
+            val refreshed = requireNotNull(
+                requireNotNull(viewModel.state.value.settings).namespace("auxiliary-model-translation"),
+            )
+            viewModel.saveAuxiliaryEffort(refreshed, "high")
+            advanceUntilIdle()
+            val effortOps = host.auxiliaryOps.last()
+            assertEquals("set", effortOps.second.single().jsonObject.getValue("op").jsonPrimitive.content)
+            assertEquals("high", effortOps.second.single().jsonObject.getValue("value").jsonPrimitive.content)
+            assertEquals(null, viewModel.state.value.failure)
+        } finally {
+            viewModel.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
     private class ModelHost : RpcTransport {
         private var profile: JsonObject? = null
         val hasProfile get() = profile != null
         var keyStored = false
             private set
         private var revision = 12L
+        var includeAuxiliary = false
+        private var auxiliaryRevision = 4L
+        private val auxiliaryValues = mutableMapOf<String, JsonObject>()
+        val auxiliaryOps = mutableListOf<Pair<String, JsonArray>>()
 
         private fun namespace() = """{"ns":"llm-pi-ai","schema":{},"value":{"providers":${providers()}},"user":{"providers":${providers()}},"applies":"live","revision":$revision}"""
         private fun providers() = profile?.let { """{"example-provider":$it}""" } ?: "{}"
+        private fun auxiliaryNamespace(ns: String): String {
+            val value = (auxiliaryValues[ns] ?: JsonObject(emptyMap())).toString()
+            return """{"ns":"$ns","schema":{},"value":$value,"user":$value,"applies":"live","revision":$auxiliaryRevision}"""
+        }
+        private fun settingsNamespaces(): String = buildList {
+            add(namespace())
+            if (includeAuxiliary) {
+                add(auxiliaryNamespace("auxiliary-model"))
+                add(auxiliaryNamespace("auxiliary-model-translation"))
+            }
+        }.joinToString(",")
 
         override suspend fun post(path: String, body: String): RpcHttpResponse {
             val request = WireJson.parseToJsonElement(body).jsonObject
             val id = request.getValue("rpcId").jsonPrimitive.content
             val args = request.getValue("payload").jsonObject.getValue("args").jsonObject
             val result = when (path) {
-                "/api/settings/describe" -> """{"writable":true,"hasDocument":true,"namespaces":[${namespace()}]}"""
+                "/api/settings/describe" -> """{"writable":true,"hasDocument":true,"namespaces":[${settingsNamespaces()}]}"""
                 "/api/llm/listProviders" -> "[]"
+                "/api/models/catalog" -> if (includeAuxiliary) """
+                    {
+                      "default": { "provider": "example-provider", "model": "demo" },
+                      "routableProviders": ["example-provider"],
+                      "groups": [{
+                        "id": "example-provider", "name": "Example",
+                        "models": [{
+                          "id": "demo", "name": "Demo",
+                          "reasoning": { "efforts": [{ "id": "low", "name": "Low" }, { "id": "high", "name": "High" }] }
+                        }]
+                      }],
+                      "auxiliarySlots": [{
+                        "settingsNs": "auxiliary-model-translation", "id": "translation",
+                        "label": { "en": "Translation" }, "defaultModel": "auxiliary", "defaultEffort": "lowest"
+                      }],
+                      "auxiliaryAutomatic": { "provider": "example-provider", "model": "demo" }
+                    }
+                """.trimIndent() else """{"default":{"provider":"example-provider","model":"demo"},"groups":[]}"""
                 "/api/llm/listConfigurableProviders" -> if (hasProfile)
                     """[{"provider":"example-provider","displayName":"Example","settingsNs":"llm-pi-ai","settingsPath":["providers","example-provider"],"declared":true}]""" else "[]"
                 "/api/llm/discoverModels" -> {
@@ -99,14 +181,33 @@ class HostModelsWorkflowTest {
                 }
                 "/api/credentials/describe" -> """{"EXAMPLE_PROVIDER_API_KEY":{"configured":$keyStored,"writable":true}}"""
                 "/api/settings/mutate" -> {
-                    assertFalse(body.contains(INPUT_KEY))
-                    assertEquals(revision, args.getValue("expectedRevision").jsonPrimitive.content.toLong())
-                    val operation = args.getValue("ops").jsonArray.single().jsonObject
-                    assertEquals(listOf("providers", "example-provider"), operation.getValue("path").jsonArray.map { it.jsonPrimitive.content })
-                    profile = operation.getValue("value").jsonObject
-                    assertEquals("EXAMPLE_PROVIDER_API_KEY", profile?.get("apiKeyEnv")?.jsonPrimitive?.content)
-                    revision++
-                    namespace()
+                    val ns = args.getValue("ns").jsonPrimitive.content
+                    if (ns.startsWith("auxiliary-model")) {
+                        val ops = args.getValue("ops").jsonArray
+                        auxiliaryOps += ns to ops
+                        val updated = auxiliaryValues.getOrPut(ns) { JsonObject(emptyMap()) }.toMutableMap()
+                        for (opElement in ops) {
+                            val op = opElement.jsonObject
+                            val key = op.getValue("path").jsonArray.last().jsonPrimitive.content
+                            if (op.getValue("op").jsonPrimitive.content == "set") {
+                                updated[key] = op.getValue("value")
+                            } else {
+                                updated.remove(key)
+                            }
+                        }
+                        auxiliaryValues[ns] = JsonObject(updated)
+                        auxiliaryRevision++
+                        auxiliaryNamespace(ns)
+                    } else {
+                        assertFalse(body.contains(INPUT_KEY))
+                        assertEquals(revision, args.getValue("expectedRevision").jsonPrimitive.content.toLong())
+                        val operation = args.getValue("ops").jsonArray.single().jsonObject
+                        assertEquals(listOf("providers", "example-provider"), operation.getValue("path").jsonArray.map { it.jsonPrimitive.content })
+                        profile = operation.getValue("value").jsonObject
+                        assertEquals("EXAMPLE_PROVIDER_API_KEY", profile?.get("apiKeyEnv")?.jsonPrimitive?.content)
+                        revision++
+                        namespace()
+                    }
                 }
                 "/api/credentials/set" -> {
                     assertTrue(hasProfile)

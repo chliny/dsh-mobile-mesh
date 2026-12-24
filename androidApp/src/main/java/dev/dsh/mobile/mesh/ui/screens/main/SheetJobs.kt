@@ -99,7 +99,7 @@ internal fun JobsSheet(
                         Spacer(Modifier.width(DsSpacing.small))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                job.label,
+                                job.description?.takeIf { it.isNotBlank() } ?: job.label,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,

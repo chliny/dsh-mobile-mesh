@@ -198,6 +198,7 @@ private fun CoTTranslationSettings(namespace: SettingsNamespaceView, state: Plug
 private fun cotProviderLabel(provider: String): String = when (provider) {
     "bing" -> "Bing"
     "google" -> "Google"
+    "llm" -> stringResource(R.string.plugins_native_translation_llm)
     "deepseek-account" -> stringResource(R.string.plugins_native_translation_deepseek_account)
     "deepseek-official" -> stringResource(R.string.plugins_native_translation_deepseek_official)
     else -> provider

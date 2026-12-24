@@ -126,3 +126,11 @@ data class AgentPresetDocument(
     /** One sentence on what this preset is for. */
     @SerialName("description") val description: String? = null,
 )
+
+/** Value of `agentPresets/label` (harness 0.4.0-alpha.1), or null without a recorded preset. */
+@Serializable
+data class AgentPresetLabel(
+    @SerialName("id") val id: String = "",
+    @SerialName("name") val name: String? = null,
+    @SerialName("description") val description: String? = null,
+)

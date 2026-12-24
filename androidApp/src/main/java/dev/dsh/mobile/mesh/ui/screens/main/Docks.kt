@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +23,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,7 +41,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.dsh.mobile.mesh.R
+import dev.dsh.mobile.mesh.connection.missingUnaryRemoteEndpoint
 import dev.dsh.mobile.mesh.core.session.QueueItem
+import dev.dsh.mobile.mesh.core.wire.RpcResult
 import dev.dsh.mobile.mesh.core.wire.dto.GoalPhase
 import dev.dsh.mobile.mesh.core.wire.dto.GoalSnapshot
 import dev.dsh.mobile.mesh.core.wire.dto.SessionStatsView
@@ -287,6 +291,7 @@ internal fun QueueDock(
     var editText by remember { mutableStateOf("") }
     var editWarningItem by remember { mutableStateOf<QueueItem?>(null) }
     var menuOpenId by remember { mutableStateOf<String?>(null) }
+    var resuming by remember { mutableStateOf(false) }
 
     DisclosureRow(
         title = if (queueSubmissionPending && pendingQueue.isEmpty()) {
@@ -381,6 +386,39 @@ internal fun QueueDock(
                         )
                     }
                 }
+            }
+        }
+        if (!running && pendingQueue.isNotEmpty()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 28.dp, top = 4.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        if (resuming) return@OutlinedButton
+                        resuming = true
+                        scope.launch {
+                            try {
+                                when (val result = store.resumeQueue()) {
+                                    is RpcResult.Ok -> Unit
+                                    is RpcResult.Err -> Toast.makeText(
+                                        context,
+                                        if (missingUnaryRemoteEndpoint(result.error.code, result.error.details, "session/resumeQueue")) {
+                                            context.getString(R.string.chat_queue_resume_unsupported)
+                                        } else {
+                                            result.error.message
+                                        },
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            } finally {
+                                resuming = false
+                            }
+                        }
+                    },
+                    enabled = !resuming,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                ) { Text(stringResource(R.string.chat_queue_resume)) }
             }
         }
         Spacer(Modifier.height(2.dp))

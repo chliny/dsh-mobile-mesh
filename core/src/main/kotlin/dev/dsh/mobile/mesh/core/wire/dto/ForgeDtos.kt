@@ -60,6 +60,8 @@ data class ForgeSessionWorktree(
 @Serializable
 data class ForgeWorktreeRequest(
     val from: String? = null,
+    /** Explicit branch name, or null for a generated one (worktreeUi, harness 0.4.0-alpha.1). */
+    val name: String? = null,
 )
 
 /** One running worktree creation. `phase` is `prepare` or `checkout`. */
@@ -68,6 +70,8 @@ data class ForgeWorktreeCreation(
     val phase: String = "prepare",
     val branch: String = "",
     val from: String? = null,
+    /** Whether the attempt fetches a remote-tracking base first (worktreeUi). */
+    val fetch: Boolean = false,
     val held: Boolean = false,
 )
 
@@ -76,8 +80,11 @@ data class ForgeWorktreeCreation(
 data class ForgeWorktreeFailure(
     val branch: String? = null,
     val from: String? = null,
+    val fetch: Boolean = false,
     val phase: String = "prepare",
     val message: String = "",
+    /** Whether the branch or checkout directory of the requested name already existed. */
+    val exists: Boolean = false,
 )
 
 /** The created worktree whose directory is missing; null `branchExists` means unknown. */
@@ -96,6 +103,8 @@ data class ForgeWorktreeRestoration(
 @Serializable
 data class ForgePanelWorktree(
     val editable: Boolean = false,
+    /** Prefix of generated branch names reported by worktreeUi (harness 0.4.0-alpha.1). */
+    val namePrefix: String = "",
     val blocker: String? = null,
     val request: ForgeWorktreeRequest? = null,
     val created: ForgeSessionWorktree? = null,
@@ -105,6 +114,69 @@ data class ForgePanelWorktree(
     val restoration: ForgeWorktreeRestoration? = null,
     /** `creation` or `restoration` while a message waits before its turn starts. */
     val waiting: String? = null,
+)
+
+/** Inspection result for the checkout a Session works in, as `worktreeUi/follow` reports it. */
+@Serializable
+data class WorktreeUiCheckout(
+    /** `pending`, `none`, `failed`, or `ready`. */
+    val state: String = "pending",
+    val message: String? = null,
+    val checkout: WorktreeUiCheckoutInfo? = null,
+)
+
+/** Checked-out branch and abbreviated commit of a ready worktree source checkout. */
+@Serializable
+data class WorktreeUiCheckoutInfo(
+    val branch: String? = null,
+    val commit: String? = null,
+)
+
+/**
+ * One frame of `worktreeUi/follow` (harness 0.4.0-alpha.1).
+ *
+ * The worktree request, creation, failure, waiting, and blocker moved out of `forgePanel/follow`
+ * into this optional stream; [ForgePanelState.worktree] keeps only creation/missing/restoration.
+ */
+@Serializable
+data class WorktreeUiState(
+    val directory: String = "",
+    val checkout: WorktreeUiCheckout = WorktreeUiCheckout(),
+    val worktree: ForgePanelWorktree = ForgePanelWorktree(),
+)
+
+/** A branch a new worktree can start from (worktreeUi bases). */
+@Serializable
+data class WorktreeBaseBranch(
+    /** Full ref name, such as `refs/heads/main` or `refs/remotes/origin/main`. */
+    val ref: String = "",
+    /** Ref without `refs/heads/` or `refs/remotes/`. */
+    val name: String = "",
+)
+
+/** A remote's default branch offered as a worktree base. */
+@Serializable
+data class WorktreeRemoteDefault(
+    val ref: String = "",
+    val name: String = "",
+    val remote: String = "",
+)
+
+/** Remote-tracking branches of one remote, without its default branch. */
+@Serializable
+data class WorktreeRemoteBranches(
+    val name: String = "",
+    val repository: String? = null,
+    val branches: List<WorktreeBaseBranch> = emptyList(),
+)
+
+/** Value of `worktreeUi/worktreeBases`: query-filtered branches a worktree can start from. */
+@Serializable
+data class WorktreeBases(
+    val current: WorktreeBaseBranch? = null,
+    val defaults: List<WorktreeRemoteDefault> = emptyList(),
+    val local: List<WorktreeBaseBranch> = emptyList(),
+    val remotes: List<WorktreeRemoteBranches> = emptyList(),
 )
 
 /** One changed file in the compact local-changes summary of the panel state. */

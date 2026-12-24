@@ -32,7 +32,11 @@ DeepSeek Harness peut exécuter des commandes et lire ou écrire des fichiers su
 
 ## Compatibilité et référence du protocole
 
-Actuellement compatible jusqu'à DeepSeek Harness `v0.3.0-rc.4` (`9e7a095561`).
+Actuellement compatible jusqu’à DeepSeek Harness `v0.4.0-alpha.1` (`e018ed8b99`).
+
+Harness 0.4.0-alpha.1 ajoute les environnements d’espace de travail enregistrés (`workspace/updateEnvironment`, `workspace/checkResources` et les trames d’environnement de follow), `session/resumeQueue`, l’en-tête de follow portant le dossier, un espace de noms `worktreeUi` distinct pour le worktree d’une nouvelle session, `agentPresets/label`, des descriptions de tâches facultatives, les destinations Workspace des tâches planifiées et les préférences de modèles auxiliaires dans le catalogue. L’app modifie les dossiers de l’espace de travail et affiche les modèles auxiliaires seulement quand `workspace/follow` et `models/catalog` publient ces formes ; sinon les anciens Host gardent le renommage seul, masquent la section auxiliaire et utilisent les méthodes `forgePanel` héritées quand `worktreeUi/follow` est signalé absent. Reprendre la file est une action de l’utilisateur : une route absente est signalée comme non prise en charge, sans sondage par mutation. Les tâches planifiées affichent le Workspace renvoyé, mais n’envoient pas de nouvel `workspaceId` sans sonde sûre ; les événements d’environnement n’apparaissent pas dans la transcription.
+
+La page Paramètres → Webhooks gère les adaptateurs `@deepseek-ai/dsh-webhook-github` exposés par l’hôte : elle modifie leur configuration publiée, active ou désactive les entrées du profil géré et enregistre ou efface l’identifiant de signature de chaque adaptateur via l’API des identifiants de l’hôte. Les règles Webhook restent des modules du profil de l’hôte, car Harness n’expose ni CRUD des règles ni historique des livraisons.
 
 L'app ne présume pas des capacités d'après un numéro de version : à la connexion, elle sonde les interfaces du Host pour décider si une capacité est disponible et quelle génération d'interface utiliser, et continue de fonctionner avec les Hosts anciens.
 

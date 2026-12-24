@@ -32,7 +32,11 @@ DeepSeek Harness host پر commands چلا اور files پڑھ یا لکھ سک�
 
 ## مطابقت اور پروٹوکول baseline
 
-فی الوقت DeepSeek Harness `v0.3.0-rc.4` (`9e7a095561`) تک مطابقت ہے۔
+فی الوقت DeepSeek Harness `v0.4.0-alpha.1` (`e018ed8b99`) تک مطابقت ہے۔
+
+Harness 0.4.0-alpha.1 محفوظ ورک اسپیس ماحول (`workspace/updateEnvironment`، `workspace/checkResources` اور follow کے environment فریمز)، `session/resumeQueue`، ڈائریکٹری والا follow ہیڈر، نئے سیشن کے worktree کے لیے الگ `worktreeUi` نام کی جگہ، `agentPresets/label`، اختیاری جاب تفصیلات، شیڈول کاموں کے Workspace اہداف اور ماڈل کیٹلاگ میں معاون ماڈل ترجیحات شامل کرتا ہے۔ ایپ ورک اسپیس فولڈرز میں ترمیم کرتی ہے اور معاون ماڈل کے اختیارات صرف اس وقت دکھاتی ہے جب `workspace/follow` اور `models/catalog` یہ شکلیں فراہم کریں؛ ورنہ پرانے Host صرف نام کی تبدیلی رکھتے ہیں، معاون ماڈل حصہ چھپاتے ہیں، اور `worktreeUi/follow` کے غائب بتائے جانے پر پرانے `forgePanel` worktree طریقے استعمال کرتے ہیں۔ قطار دوبارہ شروع کرنا صارف کا اقدام ہے؛ راستہ نہ ہونے پر تبدیلی کے ذریعے جانچے بغیر غیر معاون بتایا جاتا ہے۔ شیڈول کام Host کا واپس کردہ Workspace دکھاتے ہیں مگر محفوظ capability probe کے بغیر نیا `workspaceId` نہیں بھیجتے؛ environment واقعات ٹرانسکرپٹ میں نہیں دکھتے۔
+
+ترتیبات → Webhooks صفحہ Host کی فراہم کردہ `@deepseek-ai/dsh-webhook-github` اڈاپٹرز کا انتظام کرتا ہے: شائع شدہ ترتیب میں ترمیم، منظم پروفائل اندراجات کو فعال/غیر فعال کرنا، اور Host credential API کے ذریعے ہر اڈاپٹر کا دستخطی کریڈینشل محفوظ یا صاف کرنا۔ Webhook قواعد Host پروفائل کے ماڈیولز ہی رہتے ہیں کیونکہ Harness قواعد CRUD یا ڈیلیوری تاریخ کا API فراہم نہیں کرتا۔
 
 ایپ version number سے capabilities فرض نہیں کرتی، بلکہ کنکشن پر Host کے interfaces کی جانچ کر کے طے کرتی ہے کہ کوئی capability دستیاب ہے یا نہیں اور کون سی نسل کا interface استعمال کرنا ہے، اور پرانے Host کے ساتھ بھی کام کرتی رہتی ہے۔
 
