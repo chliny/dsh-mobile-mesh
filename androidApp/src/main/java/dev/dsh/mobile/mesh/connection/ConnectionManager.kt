@@ -723,6 +723,17 @@ class ConnectionManager @Inject constructor(
             .getOrNull()
     }
 
+    /**
+     * Read any workspace file through the Host's `/api/file` route, or null when the route is
+     * unavailable or refuses the file so the caller can fall back to the workspace RPC.
+     */
+    suspend fun readWorkspaceFile(absolutePath: String): ByteArray? {
+        val api = activeFileApi ?: return null
+        return runCatching { api.readFile(absolutePath) }
+            .onFailure { Log.w("ConnectionManager", "Host file route failed path=$absolutePath", it) }
+            .getOrNull()
+    }
+
     fun apiForEvent(clientId: String): DshApiClient? = eventApis[clientId]
 
     /** Effective origin for pairing while the active mesh/SSH relay is alive. */

@@ -41,7 +41,17 @@ class HarnessFileApi(
      * Bytes of the image at [absolutePath], or null when the Host has no file route, refuses the
      * request, answers a non-image type, or the body exceeds [maxBytes].
      */
-    suspend fun readImage(absolutePath: String): ByteArray? = withContext(Dispatchers.IO) {
+    suspend fun readImage(absolutePath: String): ByteArray? =
+        read(absolutePath, maxBytes, requireImage = true)?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Bytes of any file at [absolutePath], or null when the Host has no file route, refuses the
+     * request, or the body exceeds [maxBytes].
+     */
+    suspend fun readFile(absolutePath: String, maxBytes: Int = DEFAULT_DOWNLOAD_MAX_BYTES): ByteArray? =
+        read(absolutePath, maxBytes, requireImage = false)
+
+    private suspend fun read(absolutePath: String, maxBytes: Int, requireImage: Boolean): ByteArray? = withContext(Dispatchers.IO) {
         var target = URL(base, "api/file?path=" + URLEncoder.encode(absolutePath, "UTF-8"))
         repeat(MAX_REDIRECTS + 1) {
             val request = Request.Builder().url(target).get().apply {
@@ -67,7 +77,7 @@ class HarnessFileApi(
                     return@repeat
                 }
                 if (!it.isSuccessful) return@withContext null
-                if (!it.header("Content-Type").orEmpty().startsWith("image/", ignoreCase = true)) return@withContext null
+                if (requireImage && !it.header("Content-Type").orEmpty().startsWith("image/", ignoreCase = true)) return@withContext null
                 val body = it.body ?: return@withContext null
                 if (body.contentLength() > maxBytes) return@withContext null
                 return@withContext body.byteStream().use { stream -> readBounded(stream) }
@@ -108,7 +118,7 @@ class HarnessFileApi(
             if (total > maxBytes) return null
             out.write(chunk, 0, read)
         }
-        return out.toByteArray().takeIf { it.isNotEmpty() }
+        return out.toByteArray()
     }
 
     private companion object {
@@ -117,5 +127,8 @@ class HarnessFileApi(
 
         /** The Host caps image reads (`attachments.imageLimits.maxImageBytes`); this is a backstop. */
         const val DEFAULT_MAX_BYTES = 12 * 1024 * 1024
+
+        /** A downloaded workspace file is read into memory before the chosen location is written. */
+        const val DEFAULT_DOWNLOAD_MAX_BYTES = 64 * 1024 * 1024
     }
 }

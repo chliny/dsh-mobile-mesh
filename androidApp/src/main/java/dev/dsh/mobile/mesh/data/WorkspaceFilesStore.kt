@@ -65,6 +65,27 @@ private const val MAX_MARKDOWN_IMAGE_BYTES = 2 * 1024 * 1024
 private fun isMarkdownPreviewPath(path: String): Boolean =
     path.substringAfterLast('.', "").lowercase() in setOf("md", "markdown", "mdown", "mkd", "rmd")
 
+private val DOWNLOAD_ONLY_FILE_EXTENSIONS = setOf(
+    "7z", "a", "aab", "aac", "apk", "avif", "avi", "bin", "bmp", "bz2", "cab", "class", "dat", "db",
+    "deb", "dll", "dmg", "doc", "docx", "dylib", "eot", "epub", "exe", "fig", "flac", "gif", "gz",
+    "heic", "heif", "ico", "ipa", "iso", "jar", "jpeg", "jpg", "m4a", "m4v", "mkv", "mov", "mp3",
+    "mp4", "mpeg", "mpg", "o", "obj", "odg", "odp", "ods", "odt", "ogg", "opus", "otf", "pdf",
+    "png", "ppt", "pptx", "psd", "pyd", "pyc", "rar", "raw", "rpm", "sketch", "so", "sqlite",
+    "sqlite3", "swf", "tar", "tgz", "tif", "tiff", "ttf", "war", "wasm", "wav", "webm", "webp",
+    "wma", "wmv", "woff", "woff2", "xcf", "xls", "xlsx", "xz", "zip",
+)
+
+/**
+ * A file the preview page cannot present as text.
+ *
+ * Its bytes belong in the user's chosen download location instead of a text page holding decoded
+ * binary. Known text formats, including Markdown and source files, keep the preview entry.
+ */
+internal fun isWorkspaceDownloadFile(path: String): Boolean {
+    val name = path.substringAfterLast('/').substringAfterLast('\\')
+    return name.substringAfterLast('.', "").lowercase() in DOWNLOAD_ONLY_FILE_EXTENSIONS
+}
+
 sealed interface DirectoryLevel {
     data object Loading : DirectoryLevel
     data class Ready(val listing: WorkspaceDirectoryListing) : DirectoryLevel
@@ -313,6 +334,22 @@ class WorkspaceFilesStore @Inject constructor(
             )
         }
         return bytes
+    }
+
+    /**
+     * Read a non-text workspace file for downloading, preferring the Host's `/api/file` route and
+     * falling back to the complete-file RPC for older Hosts or an absolute path that is unknown.
+     */
+    suspend fun readDownloadBytes(sessionId: String, path: String, absolutePath: String? = null): ByteArray? {
+        val safePath = validWorkspaceFilePath(path) ?: return null
+        if (absolutePath != null) {
+            connectionManager.readWorkspaceFile(absolutePath)?.let { return it }
+        }
+        val api = connectionManager.connectedApi ?: return null
+        return when (val result = api.workspaceFilesReadAll(sessionId, safePath)) {
+            is RpcResult.Ok -> result.value.bytesData()
+            is RpcResult.Err -> null
+        }
     }
 
     /** The byte-window read, retrying the older argument shape and then the full-file route. */

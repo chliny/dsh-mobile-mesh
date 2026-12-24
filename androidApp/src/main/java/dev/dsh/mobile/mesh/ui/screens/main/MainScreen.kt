@@ -1,6 +1,9 @@
 package dev.dsh.mobile.mesh.ui.screens.main
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
@@ -24,13 +27,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import dev.dsh.mobile.mesh.R
 import dev.dsh.mobile.mesh.connection.ConnectionPhase
 import dev.dsh.mobile.mesh.core.session.ConversationSnapshot
 import dev.dsh.mobile.mesh.core.wire.dto.ForgeCommitRange
 import dev.dsh.mobile.mesh.core.wire.dto.ForgeLocalScope
 import dev.dsh.mobile.mesh.data.WORKING_DIRECTORY_PROJECTION
+import dev.dsh.mobile.mesh.data.isWorkspaceDownloadFile
 import dev.dsh.mobile.mesh.ui.rememberForgeStore
+import dev.dsh.mobile.mesh.ui.rememberWorkspaceFilesStore
 import dev.dsh.mobile.mesh.ui.theme.DsAnimations
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -61,6 +68,25 @@ internal fun safePreviewPath(path: String, cwd: String?): String? {
     // from the original header directory. Preserve explicit paths and let the Host read them.
     return clean
 }
+
+internal sealed interface WorkspaceFileAction {
+    data class Preview(val path: String) : WorkspaceFileAction
+    data class Download(val path: String) : WorkspaceFileAction
+    data object Ignore : WorkspaceFileAction
+}
+
+/** Whether a workspace file click opens the text preview or downloads a non-text file. */
+internal fun workspaceFileAction(path: String, cwd: String?): WorkspaceFileAction {
+    val safePath = safePreviewPath(path, cwd) ?: return WorkspaceFileAction.Ignore
+    return if (isWorkspaceDownloadFile(safePath)) WorkspaceFileAction.Download(safePath)
+    else WorkspaceFileAction.Preview(safePath)
+}
+
+private data class WorkspaceFileDownload(
+    val sessionId: String,
+    val path: String,
+    val absolutePath: String?,
+) : java.io.Serializable
 
 /** A selected Session's file requests must not share a cache with a different checkout. */
 internal data class SessionFileScope(val sessionId: String, val workingDirectory: String?) {
@@ -315,6 +341,38 @@ internal fun MainScreen(
     }
     val currentCwd = fileScope?.workingDirectory
     val rootDirectoryName = currentCwd?.let(::basename)?.takeIf { it.isNotBlank() }
+    val context = LocalContext.current
+    val workspaceFilesStore = rememberWorkspaceFilesStore()
+    var pendingDownload by rememberSaveable { mutableStateOf<WorkspaceFileDownload?>(null) }
+    val downloadLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val request = pendingDownload
+        pendingDownload = null
+        if (uri == null || request == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val bytes = workspaceFilesStore.readDownloadBytes(
+                sessionId = request.sessionId,
+                path = request.path,
+                absolutePath = request.absolutePath,
+            )
+            val saved = bytes != null && runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { stream -> stream.write(bytes) } != null
+            }.getOrDefault(false)
+            if (!saved) Toast.makeText(context, R.string.err_file_read_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+    fun startWorkspaceDownload(path: String): Boolean {
+        val sid = sessionId ?: return false
+        pendingDownload = WorkspaceFileDownload(sid, path, absoluteWorkspacePath(path, currentCwd))
+        downloadLauncher.launch(basename(path))
+        return true
+    }
+    fun openWorkspaceFile(path: String, title: String, line: Int?, back: MainPage) {
+        when (val action = workspaceFileAction(path, currentCwd)) {
+            is WorkspaceFileAction.Download -> startWorkspaceDownload(action.path)
+            is WorkspaceFileAction.Preview -> navigate(MainPage.Preview(action.path, title, back, line))
+            WorkspaceFileAction.Ignore -> Unit
+        }
+    }
     if (page != MainPage.Chat) {
         if (page == MainPage.ForgeChanges || page is MainPage.ForgeChangeRequest || page is MainPage.ForgeDiff) {
             val sid = sessionId
@@ -475,13 +533,12 @@ internal fun MainScreen(
                     rootTitle = rootDirectoryName,
                     onBack = { navigate(MainPage.Chat) },
                     onOpenFile = { path, title, parentPath ->
-                        safePreviewPath(path, currentCwd)?.let { safePath ->
-                            navigate(MainPage.Preview(
-                                safePath,
-                                title,
-                                MainPage.Files(parentPath, current.rootTitle, current.rootPath),
-                            ))
-                        }
+                        openWorkspaceFile(
+                            path,
+                            title,
+                            null,
+                            MainPage.Files(parentPath, current.rootTitle, current.rootPath),
+                        )
                     },
                 )
                 is MainPage.Preview -> FilePreviewScreen(
@@ -495,8 +552,7 @@ internal fun MainScreen(
                     commentEnabled = forgeCommentsAvailable,
                     onBack = { navigate(current.returnPage) },
                     onOpenFile = { linkedPath, linkedTitle, line ->
-                        val safePath = safePreviewPath(linkedPath, currentCwd)
-                        if (safePath != null) navigate(MainPage.Preview(safePath, linkedTitle, current, line))
+                        openWorkspaceFile(linkedPath, linkedTitle, line, current)
                     },
                 )
                 is MainPage.Diff -> FullChangesDiffScreen(
@@ -557,19 +613,17 @@ internal fun MainScreen(
                 onOpenChanges = { navigate(MainPage.ForgeChanges) },
                 changesAvailable = forgeChangesEntry,
                 onOpenFile = { path, title ->
-                    safePreviewPath(path, currentCwd)?.let { safePath ->
-                        navigate(MainPage.Preview(safePath, title, MainPage.Chat))
-                    }
+                    openWorkspaceFile(path, title, null, MainPage.Chat)
                 },
                 onOpenFileAtLine = { path, title, line ->
-                    safePreviewPath(path, currentCwd)?.let { safePath ->
-                        navigate(MainPage.Preview(safePath, title, MainPage.Chat, line))
-                    }
+                    openWorkspaceFile(path, title, line, MainPage.Chat)
                 },
                 onOpenChangedFile = { hostPath, title ->
                     // Unlike user/model links, this absolute address comes from a Host change record.
                     cleanPreviewPath(hostPath)?.takeIf(::isAbsolutePreviewPath)?.let { path ->
-                        navigate(MainPage.Preview(path, title, MainPage.Chat))
+                        if (!isWorkspaceDownloadFile(path) || !startWorkspaceDownload(path)) {
+                            navigate(MainPage.Preview(path, title, MainPage.Chat))
+                        }
                     }
                 },
                 onOpenChangedDiff = { seq, index, path, title, added, deleted ->
